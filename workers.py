@@ -58,7 +58,7 @@ def status_list():
 
 def _jadwal_text(j):
     if j["manual"]:
-        return ("AI: Claude" if ai.available("claude") else "AI: Claude · ⚠️ belum ada API key") + " · manual"
+        return "manual · gratis, tanpa API"
     if j["ai_task"]:
         return ai.chain_text(j["ai_task"]) + " · saat posting"
     if j["at_hour"] is not None:
@@ -123,7 +123,7 @@ def start():
 
 
 # =====================================================================
-#   10 PEKERJA: 5 pekerja AI (Gemini, Groq, Claude) + 5 pekerja sistem
+#   10 PEKERJA: 4 pekerja AI (Gemini & Groq) + Laporan untuk Claude + 5 pekerja sistem
 # =====================================================================
 
 # ---------- 5 pekerja AI ----------
@@ -147,12 +147,17 @@ def w_ai_komentar():
     return ai.tes("komentar")
 
 
-@job("ai_laporan", "🩺", "Analis Claude", "Memeriksa kondisi bot & menulis laporan cara memperbaikinya", manual=True)
+@job("ai_laporan", "📋", "Laporan untuk Claude", "Menyusun laporan lengkap kondisi bot untuk kamu tempel ke aplikasi Claude", manual=True)
 def w_ai_laporan():
-    teks = ai.laporan(konteks_laporan())
+    teks = buat_laporan()
+    worker.send_report(teks)
+    return f"Laporan dibuat ({len(teks)} karakter), dikirim sebagai file laporan.txt"
+
+
+def buat_laporan():
+    teks = ai.PROMPT_LAPORAN + "\n" + konteks_laporan()
     db.set_setting("laporan_claude", json.dumps({"time": int(time.time()), "text": teks}))
-    worker.notify("🩺 LAPORAN ANALIS CLAUDE\n" + _fmt(time.time()) + "\n\n" + teks)
-    return "Laporan baru dibuat: " + teks.split("\n")[0][:150]
+    return teks
 
 
 def _fmt(ts):
@@ -175,7 +180,7 @@ def konteks_laporan():
     for l in links[:15]:
         L.append(f"- {l['nama']}: {'aktif' if l['aktif'] else 'NONAKTIF'}, dipakai {l['dipakai']}x, "
                  f"{'semua akun' if l['account_id'] is None else 'akun id ' + str(l['account_id'])}")
-    L += ["", "API KEY AI: " + ", ".join(f"{v['nama']} {'ada' if ai.available(k) else 'KOSONG'}" for k, v in ai.PROVIDERS.items() if k != 'openai')]
+    L += ["", "API KEY AI: " + ", ".join(f"{v['nama']} {'ada' if ai.available(k) else 'KOSONG'}" for k, v in ai.PROVIDERS.items())]
     L += ["", "PEKERJA:"]
     for w in status_list():
         if w["key"] == "ai_laporan":

@@ -15,6 +15,7 @@ WIB = timezone(timedelta(hours=config.TZ_OFFSET_HOURS))
 _busy = set()
 _busy_lock = threading.Lock()
 notify = lambda text: None  # diisi oleh telegram_bot saat start
+send_report = lambda text: None  # kirim laporan.txt ke Telegram (diisi telegram_bot)
 
 
 def _in_active_hours(acc):

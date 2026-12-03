@@ -6,8 +6,8 @@ Otomatis (dipanggil setiap posting) — Gemini & Groq saling jadi cadangan:
   🎯 Pencocok Produk   -> Gemini  (cadangan: Groq)
   💬 Penulis Komentar  -> Groq    (cadangan: Gemini)
 
-Manual (hanya saat kamu tekan ▶️):
-  🩺 Analis Claude     -> Claude  membuat laporan pemeriksaan bot + cara memperbaikinya
+Manual (tanpa API, gratis):
+  📋 Laporan untuk Claude -> menyusun laporan kondisi bot untuk kamu tempel sendiri ke aplikasi Claude
 
 Kalau semua AI otomatis tidak tersedia, bot tetap jalan dengan cara biasa (tanpa AI).
 API key diisi di Railway -> Variables. Nama model bisa diganti lewat variabel MODEL_...
@@ -25,8 +25,6 @@ import db
 PROVIDERS = {
     "gemini": {"nama": "Gemini", "key": "GEMINI_API_KEY", "model": os.environ.get("MODEL_GEMINI", "gemini-3.5-flash-lite")},
     "groq":   {"nama": "Groq",   "key": "GROQ_API_KEY",   "model": os.environ.get("MODEL_GROQ", "openai/gpt-oss-120b")},
-    "openai": {"nama": "ChatGPT", "key": "OPENAI_API_KEY", "model": os.environ.get("MODEL_OPENAI", "gpt-5-nano")},
-    "claude": {"nama": "Claude", "key": "ANTHROPIC_API_KEY", "model": os.environ.get("MODEL_CLAUDE", "claude-haiku-5-5")},
 }
 
 # tugas -> urutan AI (pertama = utama, sisanya cadangan)
@@ -35,7 +33,6 @@ TUGAS = {
     "caption":   ["gemini", "groq"],
     "pencocok":  ["gemini", "groq"],
     "komentar":  ["groq", "gemini"],
-    "laporan":   ["claude"],  # manual saja
 }
 
 
@@ -223,25 +220,14 @@ def tes(task):
     return "Contoh komentar: " + komentar(CONTOH, {"nama": "Earbuds TWS bass", "url": "https://contoh"}).split("\n")[0]
 
 
-def laporan(konteks):
-    """🩺 Analis Claude (manual): baca kondisi bot lalu tulis laporan + cara memperbaiki."""
-    if not available("claude"):
-        raise AIError("ANTHROPIC_API_KEY belum diisi di Railway → Variables.")
-    text = _call("claude",
-                 "Kamu teknisi yang memeriksa bot posting otomatis Threads milik seorang pemula (bukan programmer). "
-                 "Baca data kondisi bot, lalu tulis LAPORAN dalam bahasa Indonesia yang mudah dipahami, format:\n"
-                 "🩺 KESEHATAN: satu kalimat (Sehat / Perlu perhatian / Bermasalah)\n"
-                 "📌 TEMUAN: daftar masalah atau hal janggal, urut dari paling penting (maksimal 6). "
-                 "Untuk tiap temuan sebut: apa masalahnya, kemungkinan penyebab, dan LANGKAH PERBAIKAN yang konkret "
-                 "(tombol/menu mana di dashboard, Telegram, Railway, atau Meta Developer). "
-                 "Periksa SEMUA bagian: akun & token, jadwal, link affiliate, API key AI, 10 pekerja, riwayat posting, bot Telegram, "
-                 "keamanan (password, SECRET_KEY), penyimpanan (Volume, cadangan), website jualan, sumber berita, dan catatan error. "
-                 "Jika error menyebut token/izin, arahkan ke ganti token. Jika API key AI bermasalah, arahkan ke Railway → Variables. "
-                 "Jika server sering restart atau database tidak di Volume, arahkan ke Railway.\n"
-                 "💡 SARAN: maksimal 3 saran untuk hasil posting lebih baik.\n"
-                 "Hanya pakai fakta dari data. Jangan mengarang angka. Jika semua normal, katakan singkat. "
-                 "Jangan pakai tabel atau markdown tebal; pakai teks biasa dan emoji seperlunya. Maksimal 3000 karakter.",
-                 konteks, max_tokens=1500).strip()
-    if not text:
-        raise AIError("Claude tidak memberi jawaban")
-    return text
+
+PROMPT_LAPORAN = """Halo Claude, tolong periksa bot posting otomatis Threads saya (AutoPost Bot). Saya pemula, bukan programmer.
+Baca data kondisi bot di bawah, lalu tulis laporan dalam bahasa Indonesia yang mudah dipahami:
+
+🩺 KESEHATAN: Sehat / Perlu perhatian / Bermasalah
+📌 TEMUAN: masalah atau hal janggal, urut dari yang paling penting. Untuk tiap temuan: apa masalahnya, kemungkinan penyebab, dan LANGKAH PERBAIKAN konkret (tombol/menu mana di dashboard, Telegram, Railway, atau Meta Developer).
+💡 SARAN: maksimal 3 saran supaya hasil posting lebih bagus.
+
+Periksa semua bagian: akun & token, jadwal, link affiliate, API key AI (Gemini & Groq), 10 pekerja, riwayat posting, bot Telegram, keamanan, penyimpanan, website jualan, sumber berita, dan catatan error. Kalau perlu perubahan kode, sebutkan file mana yang perlu diubah.
+
+===== DATA KONDISI BOT ====="""

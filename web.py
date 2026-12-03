@@ -180,6 +180,9 @@ class Handler(BaseHTTPRequestHandler):
         if p.startswith("/api/links/") and p.endswith("/delete"):
             db.delete_link(_int(p.split("/")[3], 0))
             return self._send(200, {"ok": True})
+        if p == "/api/laporan":
+            teks = workers.buat_laporan()
+            return self._send(200, {"time": int(time.time()), "text": teks})
         if p.startswith("/api/workers/") and p.endswith("/run"):
             key = p.split("/")[3]
             if key not in workers.JOBS:

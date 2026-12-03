@@ -19,7 +19,7 @@ API = f"https://api.telegram.org/bot{config.TELEGRAM_TOKEN}"
 B_STATUS, B_POST, B_NEWS, B_LOG = "📊 Status", "🚀 Posting Sekarang", "📰 Intip Berita", "📜 Riwayat"
 B_LINK, B_AKUN, B_PAUSE, B_RESUME, B_HELP = "🛒 Link Affiliate", "⚙️ Akun On/Off", "⏸ Jeda Semua", "▶️ Lanjutkan", "❓ Bantuan"
 B_WORKERS = "👷 Pekerja"
-B_REPORT = "🩺 Laporan Claude"
+B_REPORT = "📋 Laporan Claude"
 
 MAIN_MENU = {
     "keyboard": [
@@ -44,7 +44,7 @@ Tekan tombol di bawah layar:
 {B_LINK} – tambah / hapus link affiliate
 {B_AKUN} – nyalakan / matikan akun
 {B_WORKERS} – cek 10 pekerja otomatis
-{B_REPORT} – minta Claude memeriksa bot & menulis cara memperbaiki
+{B_REPORT} – buat laporan kondisi bot untuk ditempel ke Claude
 {B_PAUSE} / {B_RESUME} – hentikan / lanjutkan semua posting
 
 ➕ Tambah akun Threads lewat dashboard web."""
@@ -147,15 +147,34 @@ def _workers_view():
     return "👷 *10 Pekerja Otomatis*\n🟢 sehat · 🔴 error · ⏳ sedang kerja · ⚪ belum jalan\n▶️ = jalankan sekarang (pekerja AI: tes AI-nya)\n\n" + "\n\n".join(lines), {"inline_keyboard": kb}
 
 
-def _laporan_text():
+LAPORAN_INFO = ("📋 Laporan untuk Claude\n\n"
+                "Bot akan menyusun laporan lengkap kondisi bot (akun, pekerja, error, keamanan, dll) dalam file laporan.txt.\n\n"
+                "Cara pakai:\n1️⃣ Tekan tombol di bawah\n2️⃣ Buka file laporan.txt yang dikirim bot → Salin semua\n"
+                "3️⃣ Tempel ke chat Claude → Claude menjelaskan masalah & cara memperbaikinya\n\n"
+                "Gratis, tidak memakai API key. Token & API key tidak ikut ditulis di laporan.")
+
+
+def send_document(chat_id, filename, content, caption=""):
+    boundary = "----autopost" + str(int(time.time() * 1000))
+    parts = []
+    for k, v in (("chat_id", chat_id), ("caption", caption)):
+        parts.append(f"--{boundary}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n".encode())
+    parts.append(f"--{boundary}\r\nContent-Disposition: form-data; name=\"document\"; filename=\"{filename}\"\r\n"
+                 f"Content-Type: text/plain; charset=utf-8\r\n\r\n".encode() + content.encode() + b"\r\n")
+    parts.append(f"--{boundary}--\r\n".encode())
+    req = urllib.request.Request(f"{API}/sendDocument", data=b"".join(parts),
+                                 headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
     try:
-        r = json.loads(db.get_setting("laporan_claude", "{}"))
-    except ValueError:
-        r = {}
-    if not r.get("text"):
-        return ("🩺 Belum ada laporan.\n\nTekan tombol di bawah. Claude akan memeriksa akun, pekerja, dan riwayat error, "
-                "lalu mengirim laporan berisi cara memperbaikinya (sekitar 30 detik).")
-    return f"🩺 Laporan terakhir · {_fmt_time(r['time'])}\n\n{r['text']}"
+        urllib.request.urlopen(req, timeout=60).close()
+    except Exception as e:
+        db.log_error("Telegram kirim file", e)
+        send(chat_id, content[:3900])
+
+
+def send_report(text):
+    name = f"laporan-{datetime.now(worker.WIB):%Y%m%d-%H%M}.txt"
+    for cid in config.TELEGRAM_ADMIN_IDS:
+        send_document(cid, name, text, "📋 Laporan siap! Buka file → Salin semua → tempel ke chat Claude.")
 
 
 def _log_text():
@@ -212,8 +231,8 @@ def handle_text(chat_id, text):
         t, kb = _workers_view()
         return send(chat_id, t, kb)
     if text == B_REPORT or cmd == "/laporan":
-        return send(chat_id, _laporan_text(), {"inline_keyboard": [
-            [{"text": "🩺 Buat laporan baru", "callback_data": "wrun:ai_laporan"}],
+        return send(chat_id, LAPORAN_INFO, {"inline_keyboard": [
+            [{"text": "📋 Buat laporan sekarang", "callback_data": "wrun:ai_laporan"}],
             [{"text": "❌ Tutup", "callback_data": "close"}]]})
     if text == B_AKUN:
         return send(chat_id, "⚙️ Tekan akun untuk menyalakan 🟢 / mematikan ⚪:", _akun_buttons("toggle", show_status=True))
@@ -277,7 +296,7 @@ def handle_callback(cq):
         j = workers.JOBS.get(val)
         toast = f"▶️ {j['nama']} mulai bekerja" if workers.run(val, manual=True) else "⏳ Pekerja ini sedang bekerja"
         if val == "ai_laporan":
-            edit(chat_id, msg_id, "🩺 Claude sedang memeriksa bot... laporan dikirim sebentar lagi (±30 detik).")
+            edit(chat_id, msg_id, "📋 Menyusun laporan... file dikirim sebentar lagi.")
         else:
             t, kb = _workers_view()
             edit(chat_id, msg_id, t.replace("*", ""), kb)
@@ -329,4 +348,5 @@ def start():
         print("TELEGRAM_TOKEN kosong, bot Telegram tidak dijalankan.", flush=True)
         return
     worker.notify = notify
+    worker.send_report = send_report
     threading.Thread(target=loop, daemon=True, name="telegram").start()
