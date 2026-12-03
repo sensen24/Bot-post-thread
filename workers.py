@@ -123,7 +123,7 @@ def start():
 
 
 # =====================================================================
-#   10 PEKERJA: 4 pekerja AI (Gemini & Groq) + Laporan untuk Claude + 5 pekerja sistem
+#   10 PEKERJA: 4 pekerja AI (Gemini & Groq) + Laporan untuk Claude + 5 pekerja sistem (termasuk 🔥 Pemburu Tren)
 # =====================================================================
 
 # ---------- 5 pekerja AI ----------
@@ -174,7 +174,7 @@ def konteks_laporan():
         L.append(f"- {a['nama']} (@{a['username']}): {'aktif' if a['aktif'] else 'MATI'}, topik '{a['keyword'] or 'umum'}', "
                  f"tiap {a['interval_menit']} menit, jam {a['jam_mulai']}-{a['jam_selesai']}, "
                  f"{db.count_posts_today(a['id'])} post 24 jam, posting berikutnya {_fmt(a['next_post_at'])}, "
-                 f"komentar affiliate {'ON' if a['reply_affiliate'] else 'OFF'}, umur token {int((now - a['token_updated_at']) / 86400)} hari")
+                 f"komentar affiliate {'ON' if a['reply_affiliate'] else 'OFF'}, ikut tren {'ON' if a.get('ikut_tren', 1) else 'OFF'} ({db.count_tren_today(a['id'])} tren 24 jam), umur token {int((now - a['token_updated_at']) / 86400)} hari")
     links = db.list_links()
     L += ["", f"LINK AFFILIATE: {sum(1 for l in links if l['aktif'])} aktif, {sum(1 for l in links if not l['aktif'])} nonaktif"]
     for l in links[:15]:
@@ -276,19 +276,77 @@ def w_pemosting():
     return teks + (f", {susulan} komentar susulan" if susulan else "")
 
 
-@job("berita", "📰", "Pencari Berita", "Mengambil berita terbaru untuk tiap topik akun", every=10 * 60)
-def w_berita():
-    topik = {a["keyword"] for a in db.list_accounts() if a["aktif"]}
-    total, gagal = 0, []
-    for kw in topik:
+@job("tren", "🔥", "Pemburu Tren", "Mencari posting Threads yang sedang ramai lalu ikut mengutipnya dengan komentar AI", every=15 * 60)
+def w_tren():
+    if db.is_paused():
+        return "Dijeda"
+    hasil, catatan = [], []
+    now = time.time()
+    for acc in db.list_accounts(with_token=True):
+        if not (acc["aktif"] and acc.get("ikut_tren", 1) and worker._in_active_hours(acc)):
+            continue
+        if db.count_tren_today(acc["id"]) >= config.TREN_PER_HARI:
+            continue
+        if now - db.last_tren_at(acc["id"]) < config.TREN_JEDA_MENIT * 60:
+            continue
+        if db.count_posts_today(acc["id"]) >= config.MAX_POST_PER_HARI:
+            continue
+        kw = acc["keyword"] or "viral"
         try:
-            total += len(news.fetch_cached(kw, force=True))
-        except Exception as e:
-            gagal.append(f"{kw or 'umum'} ({e})")
-    msg = f"{total} berita siap dari {len(topik)} topik"
-    if gagal:
-        raise RuntimeError(msg + "; gagal: " + ", ".join(gagal))
-    return msg
+            data = threads_api.search(acc["token"], kw, "TOP")
+        except threads_api.ThreadsError as e:
+            if "permission" in str(e).lower() or "(#10)" in str(e) or "(#200)" in str(e):
+                raise RuntimeError("Izin threads_keyword_search belum aktif. Tambahkan izin itu di Meta Developer, "
+                                   "lalu buat ulang token akun.") from None
+            raise
+        orang_lain = [d for d in data if d.get("username") and d["username"] != acc["username"]]
+        if data and not orang_lain:
+            catatan.append(f"{acc['nama']}: hasil cari baru berisi posting sendiri (pencarian publik perlu persetujuan App Review Meta)")
+            continue
+        sudah = db.posted_urls_since(3 * 86400)
+        kandidat = None
+        for d in orang_lain:
+            try:
+                umur = now - datetime.strptime(d.get("timestamp", ""), "%Y-%m-%dT%H:%M:%S%z").timestamp()
+            except ValueError:
+                continue
+            if umur > config.TREN_UMUR_JAM * 3600 or d.get("is_reply") or not (d.get("text") or "").strip():
+                continue
+            if "threads:" + d["id"] in sudah:
+                continue
+            if not ai.aman({"title": d["text"][:300]}):
+                db.add_post(acc["id"], "threads:" + d["id"], "🔥 " + d["text"][:80], "", "", "skip", "tren dilewati penyaring")
+                continue
+            kandidat = d
+            break
+        if not kandidat:
+            catatan.append(f"{acc['nama']}: belum ada tren baru untuk '{kw}'")
+            continue
+        teks = ai.komentar_tren(kandidat["text"], kw) or f"🔥 Lagi ramai dibahas soal {kw}. Kalian setuju nggak?"
+        judul = "🔥 Tren @" + kandidat["username"] + ": " + kandidat["text"][:70]
+        try:
+            pid = threads_api.publish_text(acc["token"], teks, quote_id=kandidat["id"])
+        except threads_api.ThreadsError as e:
+            db.add_post(acc["id"], "threads:" + kandidat["id"], judul, "", "", "gagal", str(e))
+            db.log_error(f"Tren {acc['nama']}", e)
+            worker.notify(f"❌ [{acc['nama']}] Gagal ikut tren: {e}")
+            continue
+        rid = ""
+        link = (ai.pilih_link({"title": kandidat["text"][:200]}, db.links_for(acc["id"])) or db.pick_link(acc["id"])) if acc["reply_affiliate"] else None
+        if link:
+            time.sleep(random.randint(20, 60))
+            try:
+                rid = threads_api.publish_text(acc["token"], ai.komentar({"title": kandidat["text"][:200]}, link), reply_to_id=pid)
+                db.mark_link_used(link["id"])
+            except threads_api.ThreadsError:
+                rid = ""
+        db.add_post(acc["id"], "threads:" + kandidat["id"], judul, pid, rid, "ok")
+        worker.notify(f"🔥 [{acc['nama']}] Ikut tren: mengutip @{kandidat['username']}\n{kandidat.get('permalink', '')}"
+                      + (f"\n🛒 Komentar affiliate: {link['nama']}" if rid else ""))
+        hasil.append(acc["nama"])
+        time.sleep(random.randint(30, 90))
+    teks = f"Ikut tren di {len(hasil)} akun" if hasil else "Tidak ada tren baru yang cocok"
+    return teks + ("; " + "; ".join(catatan) if catatan else "")
 
 
 def _komentar_susulan():
@@ -337,9 +395,12 @@ def w_satpam():
     for acc in db.list_accounts():
         if not acc["aktif"]:
             continue
-        last = db.q("SELECT status FROM posts WHERE account_id=? AND status IN ('ok','gagal') ORDER BY id DESC LIMIT 3", (acc["id"],))
+        since = int(db.get_setting(f"satpam_{acc['id']}", "0"))  # hanya hitung kegagalan setelah terakhir dimatikan
+        last = db.q("""SELECT status FROM posts WHERE account_id=? AND status IN ('ok','gagal') AND created_at > ?
+                       ORDER BY id DESC LIMIT 3""", (acc["id"], since))
         if len(last) == 3 and all(p["status"] == "gagal" for p in last):
             db.update_account(acc["id"], aktif=0)
+            db.set_setting(f"satpam_{acc['id']}", int(time.time()))
             dimatikan.append(acc["nama"])
             worker.notify(f"🚨 {acc['nama']} gagal 3x berturut-turut, akun dimatikan sementara.\n"
                           f"Cek token/akun, lalu nyalakan lagi lewat ⚙️ Akun On/Off.")

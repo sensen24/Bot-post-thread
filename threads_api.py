@@ -37,12 +37,25 @@ def get_me(token):
     return _call("GET", f"{BASE}/me", {"fields": "id,username", "access_token": token})
 
 
-def publish_text(token, text, reply_to_id=None):
-    """Buat posting teks (atau balasan/komentar jika reply_to_id diisi). Return id posting."""
+def publish_text(token, text, reply_to_id=None, link=None, quote_id=None):
+    """Buat posting teks (atau balasan/komentar jika reply_to_id diisi). Return id posting.
+    link = ditampilkan sebagai kartu preview (link_attachment), tidak memakan jatah 500 karakter."""
     params = {"media_type": "TEXT", "text": text[:500], "access_token": token}
     if reply_to_id:
         params["reply_to_id"] = reply_to_id
-    container = _call("POST", f"{BASE}/me/threads", params)
+    if link:
+        params["link_attachment"] = link
+    if quote_id:
+        params["quote_post_id"] = quote_id  # kutip posting orang lain (penulis asli tetap tampil)
+    try:
+        container = _call("POST", f"{BASE}/me/threads", params)
+    except ThreadsError as e:
+        if not link or "link" not in str(e).lower():
+            raise
+        # cadangan: taruh link di dalam teks kalau link_attachment ditolak
+        params.pop("link_attachment")
+        params["text"] = (text[:500 - len(link) - 2] + "\n" + link)
+        container = _call("POST", f"{BASE}/me/threads", params)
     creation_id = container.get("id")
     if not creation_id:
         raise ThreadsError(f"Gagal membuat container: {container}")
@@ -61,3 +74,12 @@ def refresh_token(token):
         {"grant_type": "th_refresh_token", "access_token": token},
     )
     return r.get("access_token", token)
+
+
+def search(token, q, search_type="TOP"):
+    """Cari posting publik Threads (butuh izin threads_keyword_search yang disetujui Meta).
+    search_type: TOP = paling populer, RECENT = paling baru."""
+    r = _call("GET", f"{BASE}/keyword_search", {
+        "q": q, "search_type": search_type, "access_token": token,
+        "fields": "id,text,media_type,permalink,timestamp,username,is_reply,is_quote_post"})
+    return r.get("data", [])

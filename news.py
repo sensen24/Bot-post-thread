@@ -2,6 +2,7 @@
 import re
 import urllib.parse
 import urllib.request
+import time
 import xml.etree.ElementTree as ET
 
 UA = {"User-Agent": "Mozilla/5.0 (ThreadsAutoPost)"}
@@ -40,16 +41,30 @@ def fetch(keyword="", limit=20):
     return items
 
 
+_cache = {}  # keyword -> (waktu, daftar berita)
+
+
+def fetch_cached(keyword="", force=False, ttl=600):
+    """Ambil berita dari cache (maks 10 menit) supaya tidak bolak-balik ke server berita."""
+    hit = _cache.get(keyword)
+    if hit and not force and time.time() - hit[0] < ttl:
+        return hit[1]
+    items = fetch(keyword)
+    _cache[keyword] = (time.time(), items)
+    return items
+
+
 def _clean(s):
     return re.sub(r"\s+", " ", s).strip()
 
 
-def make_post_text(item):
-    """Teks posting: judul + sumber + link (Threads otomatis menampilkan preview link)."""
-    tail = f"\n\nSumber: {item['source']}\n{item['link']}" if item["source"] else f"\n\n{item['link']}"
-    room = 490 - len(tail) - 3 - 2  # batas Threads 500 karakter (sisakan ruang aman)
-    title = item["title"] if len(item["title"]) <= room else item["title"][:room].rstrip() + "..."
-    return f"📰 {title}{tail}"
+def make_post_text(item, caption=None):
+    """Teks posting: caption AI (atau judul) + sumber. Link berita dikirim terpisah sebagai kartu preview."""
+    tail = f"\n\nSumber: {item['source']}" if item["source"] else ""
+    room = 490 - len(tail) - 3  # batas Threads 500 karakter (sisakan ruang aman)
+    head = caption or f"📰 {item['title']}"
+    head = head if len(head) <= room else head[:room].rstrip() + "..."
+    return f"{head}{tail}"
 
 
 def make_affiliate_text(link):

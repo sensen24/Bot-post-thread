@@ -33,6 +33,7 @@ TUGAS = {
     "caption":   ["gemini", "groq"],
     "pencocok":  ["gemini", "groq"],
     "komentar":  ["groq", "gemini"],
+    "tren":      ["gemini", "groq"],
 }
 
 
@@ -83,7 +84,7 @@ def _call(p, system, user, max_tokens):
                   {"x-goog-api-key": key},
                   {"system_instruction": {"parts": [{"text": system}]},
                    "contents": [{"role": "user", "parts": [{"text": user}]}],
-                   "generationConfig": {"maxOutputTokens": max_tokens * 4}})
+                   "generationConfig": {"maxOutputTokens": max(1024, max_tokens * 4)}})
         parts = (d.get("candidates") or [{}])[0].get("content", {}).get("parts", [])
         return "".join(x.get("text", "") for x in parts if not x.get("thought"))
     if p == "claude":
@@ -95,7 +96,7 @@ def _call(p, system, user, max_tokens):
     msgs = [{"role": "system", "content": system}, {"role": "user", "content": user}]
     if p == "groq":
         d = _post("https://api.groq.com/openai/v1/chat/completions", {"Authorization": f"Bearer {key}"},
-                  {"model": model, "messages": msgs, "max_tokens": max_tokens * 4})
+                  {"model": model, "messages": msgs, "max_tokens": max(1024, max_tokens * 4), "reasoning_effort": "low"})
     else:  # openai
         body = {"model": model, "messages": msgs, "max_completion_tokens": max_tokens * 8, "reasoning_effort": "low"}
         try:
@@ -195,6 +196,19 @@ def komentar(item, link):
                  f"Judul berita: {item['title']}\nNama produk: {link['nama']}", max_tokens=120)
     teks = ans.strip().strip('"')[:200] if ans and len(ans.strip()) > 10 else random.choice(TEMPLATE_KOMENTAR).format(nama=link["nama"])
     return f"{teks}\n👉 {link['url']}\n\n#affiliate"
+
+
+def komentar_tren(teks_viral, topik=""):
+    """🔥 Tulis komentar sendiri untuk mengutip posting yang sedang viral (bukan menyalin)."""
+    ans, _ = ask("tren",
+                 "Kamu pengelola akun Threads berbahasa Indonesia. Ada posting orang lain yang sedang ramai. Tulis "
+                 "komentar/opini SINGKAT milikmu sendiri (maksimal 220 karakter) untuk mengutip posting itu: tanggapi, "
+                 "tambahkan sudut pandang, atau ajak diskusi. JANGAN menyalin kalimat dari posting aslinya, jangan menyerang "
+                 "penulisnya, jangan pakai hashtag, jangan tulis link. Boleh 1 emoji. Balas hanya dengan komentarnya.",
+                 f"Topik akun: {topik or 'umum'}\nPosting yang sedang ramai:\n{teks_viral[:600]}", max_tokens=160)
+    if ans and len(ans.strip()) > 15:
+        return ans.strip().strip('"')[:300]
+    return None
 
 
 CONTOH = {"title": "Smartphone lipat terbaru resmi meluncur di Indonesia", "source": "Contoh", "link": ""}

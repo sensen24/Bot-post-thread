@@ -162,7 +162,7 @@ class Handler(BaseHTTPRequestHandler):
                     except threads_api.ThreadsError as e:
                         return self._send(400, {"error": f"Token tidak valid: {e}"})
                     fields.update(username=me.get("username"), user_id=me.get("id"), token_updated_at=int(time.time()))
-            for k in ("interval_menit", "jam_mulai", "jam_selesai", "aktif", "reply_affiliate"):
+            for k in ("interval_menit", "jam_mulai", "jam_selesai", "aktif", "reply_affiliate", "ikut_tren"):
                 if k in fields:
                     fields[k] = _int(fields[k], 0)
             if "interval_menit" in fields:

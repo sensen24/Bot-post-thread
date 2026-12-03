@@ -66,7 +66,7 @@ def run_account(acc_id, manual=False):
         # 2) ✍️ Penulis Caption (AI) lalu posting
         cap = ai.caption(item, acc["keyword"])
         try:
-            post_id = threads_api.publish_text(acc["token"], news.make_post_text(item, cap))
+            post_id = threads_api.publish_text(acc["token"], news.make_post_text(item, cap), link=item["link"])
         except threads_api.ThreadsError as e:
             db.add_post(acc_id, item["link"], item["title"], "", "", "gagal", str(e))
             db.log_error(f"Threads {acc['nama']}", e)

@@ -29,3 +29,8 @@ MAX_POST_PER_HARI = int(os.environ.get("MAX_POST_PER_HARI", "24"))
 
 # Website jualan (dicek oleh laporan Claude)
 WEBSITE_URL = os.environ.get("WEBSITE_URL", "https://sheanbot.com/autopost-bot/")
+
+# Pemburu Tren: maksimal quote-post tren per akun per hari, dan jeda minimal antar tren (menit)
+TREN_PER_HARI = int(os.environ.get("TREN_PER_HARI", "4"))
+TREN_JEDA_MENIT = int(os.environ.get("TREN_JEDA_MENIT", "90"))
+TREN_UMUR_JAM = int(os.environ.get("TREN_UMUR_JAM", "6"))  # hanya posting viral yang umurnya < 6 jam

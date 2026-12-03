@@ -65,6 +65,9 @@ def init():
             CREATE INDEX IF NOT EXISTS idx_posts_url ON posts(berita_url);
             """
         )
+        cols = {r[1] for r in c.execute("PRAGMA table_info(accounts)")}
+        if "ikut_tren" not in cols:  # tambahan fitur Pemburu Tren
+            c.execute("ALTER TABLE accounts ADD COLUMN ikut_tren INTEGER DEFAULT 1")
 
 
 def q(sql, args=(), one=False):
@@ -94,7 +97,7 @@ def is_paused():
 
 
 # ---------- akun ----------
-AKUN_EDITABLE = ["nama", "keyword", "interval_menit", "jam_mulai", "jam_selesai", "aktif", "reply_affiliate", "token"]
+AKUN_EDITABLE = ["nama", "keyword", "interval_menit", "jam_mulai", "jam_selesai", "aktif", "reply_affiliate", "token", "ikut_tren"]
 
 
 def list_accounts(with_token=False):
@@ -185,6 +188,18 @@ def posted_urls_since(seconds):
     """Semua berita yang sudah diposting (oleh akun mana pun) dalam rentang waktu ini."""
     since = int(time.time()) - seconds
     return {r["berita_url"] for r in q("SELECT berita_url FROM posts WHERE created_at > ? AND status IN ('ok','skip')", (since,))}
+
+
+def count_tren_today(account_id):
+    since = int(time.time()) - 86400
+    r = q("SELECT COUNT(*) n FROM posts WHERE account_id=? AND status='ok' AND berita_url LIKE 'threads:%' AND created_at > ?",
+          (account_id, since), one=True)
+    return r["n"] if r else 0
+
+
+def last_tren_at(account_id):
+    r = q("SELECT MAX(created_at) t FROM posts WHERE account_id=? AND berita_url LIKE 'threads:%' AND status='ok'", (account_id,), one=True)
+    return (r or {}).get("t") or 0
 
 
 def count_posts_today(account_id):
