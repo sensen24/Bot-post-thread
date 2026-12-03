@@ -34,3 +34,7 @@ WEBSITE_URL = os.environ.get("WEBSITE_URL", "https://sheanbot.com/autopost-bot/"
 TREN_PER_HARI = int(os.environ.get("TREN_PER_HARI", "4"))
 TREN_JEDA_MENIT = int(os.environ.get("TREN_JEDA_MENIT", "90"))
 TREN_UMUR_JAM = int(os.environ.get("TREN_UMUR_JAM", "6"))  # hanya posting viral yang umurnya < 6 jam
+
+# Alamat dashboard (dipakai tombol "📱 Buka Dashboard" di Telegram). Railway mengisi RAILWAY_PUBLIC_DOMAIN otomatis.
+_dom = os.environ.get("RAILWAY_PUBLIC_DOMAIN", "")
+DASHBOARD_URL = os.environ.get("DASHBOARD_URL", f"https://{_dom}" if _dom else "")

@@ -47,7 +47,42 @@ Tekan tombol di bawah layar:
 {B_REPORT} – buat laporan kondisi bot untuk ditempel ke Claude
 {B_PAUSE} / {B_RESUME} – hentikan / lanjutkan semua posting
 
-➕ Tambah akun Threads lewat dashboard web."""
+☰ Semua perintah juga ada di tombol *Menu* di kiri kolom ketik.
+📱 /app membuka dashboard langsung di Telegram.
+➕ Tambah akun Threads lewat dashboard."""
+
+# Tombol ☰ Menu di kiri kolom ketik (setMyCommands)
+COMMANDS = [
+    ("start", "🏠 Menu utama"),
+    ("status", "📊 Status semua akun"),
+    ("post", "🚀 Posting sekarang"),
+    ("berita", "📰 Intip berita berikutnya"),
+    ("log", "📜 Riwayat posting"),
+    ("links", "🛒 Link affiliate"),
+    ("akun", "⚙️ Nyalakan / matikan akun"),
+    ("pekerja", "👷 10 pekerja pemantau bug"),
+    ("laporan", "📋 Laporan untuk Claude"),
+    ("jeda", "⏸ Jeda semua posting"),
+    ("lanjut", "▶️ Lanjutkan posting"),
+    ("app", "📱 Buka dashboard"),
+    ("bantuan", "❓ Bantuan"),
+]
+DESKRIPSI = ("🤖 AutoPost Bot — asisten otomatis akun Threads kamu.\n\n"
+             "📰 Posting berita terbaru dengan caption AI\n🔥 Ikut tren viral\n🛒 Link affiliate otomatis di komentar\n"
+             "🐞 10 pekerja pemantau bug 24 jam\n\nTekan MULAI untuk membuka panel kontrol.")
+DESKRIPSI_PENDEK = "Panel kontrol AutoPost Bot: posting Threads otomatis + link affiliate, dipantau 24 jam."
+
+
+def setup_profile():
+    """Pasang tombol Menu, daftar perintah, dan deskripsi bot (sekali saat server menyala)."""
+    try:
+        _api("setMyCommands", commands=[{"command": c, "description": d} for c, d in COMMANDS])
+        _api("setChatMenuButton", menu_button={"type": "commands"})
+        _api("setMyDescription", description=DESKRIPSI)
+        _api("setMyShortDescription", short_description=DESKRIPSI_PENDEK)
+    except Exception as e:
+        db.log_error("Telegram profil", e)
+
 
 LAST_POLL = [0]  # waktu terakhir berhasil cek pesan Telegram
 _state = {}  # chat_id -> {"step": ..., "data": ...} untuk alur tanya-jawab
@@ -103,6 +138,29 @@ def _akun_buttons(prefix, add_all=False, show_status=False):
         rows.append([{"text": "🌐 Semua akun", "callback_data": f"{prefix}:all"}])
     rows.append([{"text": "❌ Tutup", "callback_data": "close"}])
     return {"inline_keyboard": rows}
+
+
+def _app_button():
+    return {"inline_keyboard": [[{"text": "📱 Buka Dashboard", "web_app": {"url": config.DASHBOARD_URL}}]]}
+
+
+def _welcome(chat_id):
+    akun = db.list_accounts()
+    aktif = sum(1 for a in akun if a["aktif"])
+    bug = workers.status_list("pekerja")
+    aman = sum(1 for w in bug if w["ok"])
+    masalah = sum(1 for w in bug if w["ok"] is False)
+    post24 = sum(db.count_posts_today(a["id"]) for a in akun)
+    garis = "━━━━━━━━━━━━━━━━"
+    teks = (f"👋 Selamat datang di *AutoPost Bot*\n{garis}\n"
+            f"{'⏸ Posting dijeda' if db.is_paused() else '▶️ Bot berjalan normal'}\n"
+            f"👤 Akun aktif: {aktif}/{len(akun)}\n"
+            f"📝 Posting 24 jam: {post24}\n"
+            f"🐞 Pekerja: {aman}/{len(bug)} aman" + (f" · ⚠️ {masalah} masalah" if masalah else "") +
+            f"\n{garis}\nPilih tombol di bawah, atau tekan *☰ Menu* di kiri kolom ketik.")
+    send(chat_id, teks)  # kirim keyboard utama
+    if config.DASHBOARD_URL:
+        send(chat_id, "📱 Atur akun, jadwal & link lebih lengkap di dashboard:", _app_button())
 
 
 def _status_text():
@@ -208,8 +266,14 @@ def handle_text(chat_id, text):
     cmd = text.split()[0].split("@")[0].lower()
     arg = text.split(maxsplit=1)[1].strip() if len(text.split()) > 1 else ""
 
-    if cmd in ("/start", "/help", "/menu") or text == B_HELP:
+    if cmd in ("/start", "/menu"):
+        return _welcome(chat_id)
+    if cmd in ("/help", "/bantuan") or text == B_HELP:
         return send(chat_id, HELP)
+    if cmd == "/app":
+        if not config.DASHBOARD_URL:
+            return send(chat_id, "⚠️ Alamat dashboard belum diketahui. Isi variabel DASHBOARD_URL di Railway.")
+        return send(chat_id, "📱 Buka dashboard AutoPost langsung di Telegram:", _app_button())
     if text == B_STATUS or cmd == "/status":
         return send(chat_id, _status_text())
     if text == B_POST or cmd == "/post":
@@ -233,12 +297,12 @@ def handle_text(chat_id, text):
         return send(chat_id, LAPORAN_INFO, {"inline_keyboard": [
             [{"text": "📋 Buat laporan sekarang", "callback_data": "laporan"}],
             [{"text": "❌ Tutup", "callback_data": "close"}]]})
-    if text == B_AKUN:
+    if text == B_AKUN or cmd == "/akun":
         return send(chat_id, "⚙️ Tekan akun untuk menyalakan 🟢 / mematikan ⚪:", _akun_buttons("toggle", show_status=True))
-    if text == B_PAUSE or cmd == "/pause":
+    if text == B_PAUSE or cmd in ("/pause", "/jeda"):
         db.set_setting("paused", 1)
         return send(chat_id, "⏸ Semua posting *dijeda*.\nTekan ▶️ Lanjutkan untuk mulai lagi.")
-    if text == B_RESUME or cmd == "/resume":
+    if text == B_RESUME or cmd in ("/resume", "/lanjut"):
         db.set_setting("paused", 0)
         return send(chat_id, "▶️ Posting *dilanjutkan*! Bot kembali bekerja 💪")
     return send(chat_id, "🤔 Aku belum paham. Pakai tombol di bawah ya 👇")
@@ -348,4 +412,5 @@ def start():
         return
     worker.notify = notify
     worker.send_report = send_report
+    threading.Thread(target=setup_profile, daemon=True).start()
     threading.Thread(target=loop, daemon=True, name="telegram").start()
