@@ -14,7 +14,7 @@ import worker
 
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 TYPES = {".html": "text/html; charset=utf-8", ".json": "application/manifest+json",
-         ".js": "application/javascript", ".svg": "image/svg+xml"}
+         ".js": "application/javascript", ".svg": "image/svg+xml", ".png": "image/png"}
 SESSION = hmac.new(config.SECRET_KEY.encode(), b"admin-session", hashlib.sha256).hexdigest()
 _fails = {}  # anti tebak password
 
@@ -63,14 +63,15 @@ class Handler(BaseHTTPRequestHandler):
         if not os.path.isfile(path):
             return self._send(404, {"error": "not found"})
         with open(path, "rb") as f:
-            self._send(200, f.read(), TYPES.get(os.path.splitext(name)[1], "application/octet-stream"))
+            self._send(200, f.read(), TYPES.get(os.path.splitext(name)[1], "application/octet-stream"),
+                       {"Cache-Control": "no-cache"})
 
     # ---------- routing ----------
     def do_GET(self):
         p = self.path.split("?")[0]
         if p in ("/", "/index.html"):
             return self._static("index.html")
-        if p in ("/manifest.json", "/sw.js", "/icon.svg"):
+        if p in ("/manifest.json", "/sw.js", "/icon.svg", "/apple-touch-icon.png", "/icon-192.png", "/icon-512.png"):
             return self._static(p[1:])
         if p == "/health":
             return self._send(200, {"ok": True})
