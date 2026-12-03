@@ -325,7 +325,7 @@ function renderHome(){
   const hariIni = S.accounts.reduce((n,a) => n + (a.hari_ini||0), 0);
   const next = S.accounts.filter(a => a.aktif).map(a => a.next_post_at).sort()[0];
   const lastOk = S.posts.find(p => p.status === "ok");
-  const wOk = W.filter(w => w.ok).length, wBad = W.filter(w => w.ok === false).length;
+  const wBad = W.filter(w => w.kind === "pekerja" && w.ok === false).length;
   $("p-home").innerHTML = `
     <div class="hero ${S.paused ? "paused" : ""}">
       <div class="st"><i></i>${S.paused ? "Dijeda" : "Bot berjalan"}</div>
@@ -342,16 +342,18 @@ function renderHome(){
       <div class="stat"><b>${S.links.length}</b><span>link affiliate</span></div>
     </div>
     ${!S.links.length && S.accounts.length ? `<div class="card" style="margin-top:12px;border-color:rgba(255,192,77,.4)">⚠️ <b>Belum ada link affiliate.</b><br><small style="color:var(--mute)">Bot tetap posting berita, tapi kolom komentar kosong.</small><button class="btn ghost" style="margin-top:10px" data-open="link">➕ Tambah link</button></div>` : ""}
+    ${wBad ? `<div class="card" style="border-color:rgba(255,92,108,.5)">🐞 <b>${wBad} pekerja menemukan masalah</b>
+      ${W.filter(w => w.kind === "pekerja" && w.ok === false).map(w => `<div class="sub" style="margin:8px 0 0">${w.emoji} <b>${esc(w.nama)}</b>: ${esc(w.msg.length > 140 ? w.msg.slice(0, 140) + "…" : w.msg)}</div>`).join("")}</div>` : ""}
     <div class="label">📋 Laporan untuk Claude</div>
     <div class="card">
       <b>Ada masalah? Minta bantuan Claude</b>
       <p class="sub" style="margin:6px 0 12px">Bot menyusun laporan lengkap kondisi bot. Salin, lalu tempel ke chat Claude untuk tahu cara memperbaikinya. Gratis, tanpa API.${R.time ? "<br>Laporan terakhir: " + fmt(R.time) : ""}</p>
       <button class="btn" data-act="newreport">📋 Buat &amp; salin laporan</button>
     </div>
-    <div class="label">🤖 Pekerja AI · Gemini &amp; Groq (gratis)</div>
-    <div class="card">${W.filter(w => w.ai).map(workerRow).join("")}</div>
-    <div class="label">👷 Pekerja sistem · ${W.filter(w => !w.ai && w.ok).length}/${W.filter(w => !w.ai).length} sehat${wBad ? " · " + wBad + " error" : ""}</div>
-    <div class="card">${W.filter(w => !w.ai).map(workerRow).join("")}</div>
+    <div class="label">🐞 10 Pekerja pemantau bug · ${W.filter(w => w.kind === "pekerja" && w.ok).length}/${W.filter(w => w.kind === "pekerja").length} aman</div>
+    <div class="card">${W.filter(w => w.kind === "pekerja").map(workerRow).join("")}</div>
+    <div class="label">⚙️ Mesin otomatis</div>
+    <div class="card">${W.filter(w => w.kind === "mesin").map(workerRow).join("")}</div>
     <div class="label">Aktivitas terakhir</div>
     <div class="card">${S.posts.slice(0,5).map(logRow).join("") || emptyRow("📭","Belum ada posting","Posting pertama akan muncul di sini.")}</div>
     ${lastOk ? `<p class="sub" style="text-align:center">Terakhir berhasil: ${fmt(lastOk.created_at)}</p>` : ""}`;
@@ -385,8 +387,8 @@ const hasReply = p => p.reply_id && p.reply_id !== "gagal";
 const workerRow = w => `<div class="list-item">
   <div class="li-ic" style="position:relative">${w.emoji}<i style="position:absolute;right:-2px;bottom:-2px;width:11px;height:11px;border-radius:50%;border:2px solid var(--card);background:${w.running ? "var(--warn)" : w.ok ? "var(--ok)" : w.ok === false ? "var(--bad)" : "#55556a"}"></i></div>
   <div class="li-body"><b>${esc(w.nama)} <span style="font-weight:500;color:var(--mute);font-size:12px">· ${esc(w.jadwal)}</span></b>
-  <small style="white-space:normal">${esc(w.msg)}</small><small>${w.last ? "🕐 " + fmt(w.last) : (w.ai ? "Tekan ▶️ untuk tes AI" : "Belum pernah jalan")}</small></div>
-  <button class="li-del" data-wrun="${w.key}" aria-label="Jalankan ${esc(w.nama)}">${w.running ? "⏳" : "▶️"}</button></div>`;
+  <small style="white-space:normal">${esc(w.msg.length > 160 ? w.msg.slice(0, 160) + "…" : w.msg)}</small><small>${w.last ? "🕐 " + fmt(w.last) : "Belum pernah jalan"}</small></div>
+  ${w.kind === "pekerja" ? `<button class="li-del" data-wrun="${w.key}" aria-label="Cek ${esc(w.nama)}">${w.running ? "⏳" : "▶️"}</button>` : ""}</div>`;
 const emptyRow = (ic, t, s) => `<div class="empty" style="border:0;padding:20px"><div class="big">${ic}</div><b>${t}</b>${s}</div>`;
 const logRow = p => `<div class="list-item">
   <div class="li-ic">${p.status === "ok" ? "✅" : p.status === "skip" ? "🛡️" : "❌"}</div>
@@ -484,7 +486,7 @@ document.addEventListener("click", async e => {
     $("e_title").textContent = "Ubah " + a.nama; $("e_nama").value = a.nama; $("e_kw").value = a.keyword || ""; $("e_token").value = "";
     setInt($("e_int"), a.interval_menit); setJam($("e_jam"), a); return openSheet("edit");
   }
-  if (d.act === "newreport" || d.wrun === "ai_laporan") {
+  if (d.act === "newreport") {
     $("r_text").textContent = "Menyusun laporan…"; $("r_time").textContent = ""; openSheet("report");
     try { R = await api("/api/laporan", {}); $("r_time").textContent = "Dibuat " + fmt(R.time) + " · " + R.text.length + " karakter"; $("r_text").textContent = R.text; }
     catch(err) { $("r_text").textContent = "⚠️ " + err.message; }
