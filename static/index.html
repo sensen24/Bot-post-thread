@@ -207,7 +207,7 @@ details.guide summary::after{content:" ▾";color:var(--mute)}
     <summary>📘 Cara mendapatkan token</summary>
     <ol class="steps">
       <li>Buka <a href="https://developers.facebook.com/apps" target="_blank" rel="noopener">developers.facebook.com</a> → <b>Create App</b> → pilih <b>Access the Threads API</b>.</li>
-      <li>Di <b>Use cases → Customize</b>, aktifkan izin <b>threads_basic</b>, <b>threads_content_publish</b>, <b>threads_manage_replies</b>.</li>
+      <li>Di <b>Use cases → Customize</b>, aktifkan izin <b>threads_basic</b>, <b>threads_content_publish</b>, <b>threads_manage_replies</b>, dan <b>threads_keyword_search</b> (untuk 🔥 ikut tren).</li>
       <li>Di <b>App roles → Roles</b>, tambahkan akun sebagai <b>Threads Tester</b>, lalu terima undangannya di aplikasi Threads (Pengaturan → Akun → Situs web &amp; izin).</li>
       <li>Kembali ke <b>Use cases → Settings → User Token Generator</b>, tekan <b>Generate</b>, salin token (diawali <b>THAA</b>).</li>
     </ol>
@@ -377,6 +377,8 @@ function accCard(a){
       <button class="act" data-reply="${a.id}"><em>${a.reply_affiliate ? "🛒" : "🚫"}</em>Komentar ${a.reply_affiliate ? "ON" : "OFF"}</button>
       <button class="act" data-edit="${a.id}"><em>✏️</em>Ubah</button>
     </div>
+    <button class="act" style="width:100%;flex-direction:row;justify-content:center;margin-top:8px;font-size:13px;${a.ikut_tren ? "background:rgba(255,92,168,.15);border-color:rgba(255,92,168,.45);color:#fff" : ""}" data-tren="${a.id}">
+      <em style="font-size:16px">🔥</em> Ikut tren viral: ${a.ikut_tren ? "ON" : "OFF"}</button>
   </div>`;
 }
 const hasReply = p => p.reply_id && p.reply_id !== "gagal";
@@ -465,6 +467,8 @@ document.addEventListener("click", async e => {
   }
   if (d.toggle) { const on = t.checked; await api("/api/accounts/" + d.toggle, {aktif: on ? 1 : 0}); toast(on ? "🟢 Akun dinyalakan" : "⚪ Akun dimatikan"); return load(); }
   if (d.post) { await api(`/api/accounts/${d.post}/post`, {}); toast("🚀 Sedang memposting… cek Riwayat 1–2 menit lagi"); return setTimeout(load, 90000); }
+  if (d.tren) { const a = S.accounts.find(x => x.id == d.tren); await api("/api/accounts/" + a.id, {ikut_tren: a.ikut_tren ? 0 : 1});
+    toast(a.ikut_tren ? "Ikut tren dimatikan" : "🔥 Ikut tren dinyalakan"); return load(); }
   if (d.reply) { const a = S.accounts.find(x => x.id == d.reply); await api("/api/accounts/" + a.id, {reply_affiliate: a.reply_affiliate ? 0 : 1});
     toast(a.reply_affiliate ? "🚫 Komentar affiliate dimatikan" : "🛒 Komentar affiliate dinyalakan"); return load(); }
   if (d.news) {
