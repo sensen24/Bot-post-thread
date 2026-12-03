@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0b0f">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/icon.svg">
+<link rel="apple-touch-icon" href="/icon.svg">
+<title>AutoPost Bot</title>
+<style>
+  :root{--bg:#0b0b0f;--card:#16161d;--line:#26262f;--text:#f2f2f5;--mute:#8b8b98;--acc:#7c5cff;--ok:#2ecc71;--bad:#ff5c6c}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding-bottom:80px}
+  header{position:sticky;top:0;z-index:5;background:rgba(11,11,15,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:14px 16px;display:flex;align-items:center;justify-content:space-between}
+  h1{font-size:17px;margin:0} h1 span{color:var(--acc)}
+  main{max-width:720px;margin:auto;padding:14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .between{justify-content:space-between}
+  .mute{color:var(--mute);font-size:13px}
+  input,select{width:100%;background:#0f0f15;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:11px;font:inherit;margin:4px 0 10px}
+  label{font-size:13px;color:var(--mute)}
+  button{background:var(--acc);color:#fff;border:0;border-radius:10px;padding:10px 14px;font:inherit;font-weight:600;cursor:pointer}
+  button.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
+  button.danger{background:transparent;border:1px solid var(--bad);color:var(--bad)}
+  button.sm{padding:6px 10px;font-size:13px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .badge{font-size:12px;padding:2px 8px;border-radius:99px;background:#22222c;color:var(--mute)}
+  .on{color:var(--ok)} .off{color:var(--mute)} .err{color:var(--bad)}
+  nav{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom)}
+  nav button{flex:1;background:none;border-radius:0;color:var(--mute);padding:14px 0;font-weight:500}
+  nav button.active{color:var(--acc)}
+  .hide{display:none!important}
+  #toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#2a2a36;padding:10px 16px;border-radius:10px;opacity:0;transition:.3s;pointer-events:none;max-width:90%}
+  #toast.show{opacity:1}
+  details summary{cursor:pointer;color:var(--acc);font-weight:600;margin-bottom:8px}
+  .switch{display:flex;align-items:center;gap:8px;margin-bottom:10px} .switch input{width:auto;margin:0}
+</style>
+</head>
+<body>
+<header>
+  <h1 style="display:flex;align-items:center;gap:10px"><img src="/icon.svg" alt="" style="width:30px;height:30px;border-radius:8px">AutoPost <span>Bot</span></h1>
+  <button id="pauseBtn" class="ghost sm hide" onclick="togglePause()"></button>
+</header>
+
+<main>
+  <!-- LOGIN -->
+  <section id="login" class="card hide">
+    <h3 style="margin-top:0">Masuk</h3>
+    <input id="pw" type="password" placeholder="Password admin" onkeydown="if(event.key==='Enter')login()">
+    <button onclick="login()" style="width:100%">Masuk</button>
+  </section>
+
+  <!-- AKUN -->
+  <section id="tab-akun" class="hide">
+    <div class="card">
+      <details>
+        <summary>+ Tambah akun Threads</summary>
+        <label>Nama (bebas)</label><input id="a_nama" placeholder="Akun Gadget">
+        <label>Access token Threads</label><input id="a_token" placeholder="THAA...">
+        <label>Topik berita (kosong = berita terkini umum, atau isi link RSS)</label>
+        <input id="a_keyword" placeholder="contoh: teknologi smartphone">
+        <div class="grid2">
+          <div><label>Posting tiap (menit)</label><input id="a_interval" type="number" value="120" min="10"></div>
+          <div><label>Jam aktif (WIB)</label>
+            <div class="row" style="flex-wrap:nowrap"><input id="a_mulai" type="number" value="6" min="0" max="23"> – <input id="a_selesai" type="number" value="23" min="0" max="23"></div></div>
+        </div>
+        <button onclick="addAccount()" style="width:100%">Simpan akun</button>
+      </details>
+    </div>
+    <div id="accList"></div>
+  </section>
+
+  <!-- AFFILIATE -->
+  <section id="tab-link" class="hide">
+    <div class="card">
+      <h3 style="margin-top:0">Tambah link affiliate</h3>
+      <label>Nama produk</label><input id="l_nama" placeholder="Earbuds TWS Bass">
+      <label>Link affiliate</label><input id="l_url" placeholder="https://s.shopee.co.id/...">
+      <label>Dipakai di akun</label><select id="l_acc"></select>
+      <button onclick="addLink()" style="width:100%">Tambah</button>
+      <p class="mute">Link dipasang di kolom komentar setelah berita terposting. Yang paling jarang dipakai akan dipilih lebih dulu.</p>
+    </div>
+    <div id="linkList"></div>
+  </section>
+
+  <!-- RIWAYAT -->
+  <section id="tab-log" class="hide"><div id="logList"></div></section>
+</main>
+
+<nav id="nav" class="hide">
+  <button data-tab="akun" class="active" onclick="showTab('akun')">👤 Akun</button>
+  <button data-tab="link" onclick="showTab('link')">🛒 Affiliate</button>
+  <button data-tab="log" onclick="showTab('log')">📜 Riwayat</button>
+</nav>
+<div id="toast"></div>
+
+<script>
+let S = {accounts:[],links:[],posts:[],paused:false};
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = ts => ts ? new Date(ts*1000).toLocaleString('id-ID',{timeZone:'Asia/Jakarta',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : '-';
+function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),3000)}
+
+async function api(path, body){
+  const r = await fetch(path, body!==undefined ? {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)} : {});
+  const d = await r.json().catch(()=>({}));
+  if(r.status===401 && path!=='/api/login'){ showLogin(); throw new Error('login'); }
+  if(!r.ok) throw new Error(d.error || 'Gagal');
+  return d;
+}
+function showLogin(){ $('login').classList.remove('hide'); $('nav').classList.add('hide'); $('pauseBtn').classList.add('hide'); document.querySelectorAll('[id^=tab-]').forEach(e=>e.classList.add('hide')); }
+async function login(){
+  try{ await api('/api/login',{password:$('pw').value}); $('login').classList.add('hide'); $('nav').classList.remove('hide'); $('pauseBtn').classList.remove('hide'); showTab('akun'); load(); }
+  catch(e){ toast(e.message) }
+}
+function showTab(t){
+  document.querySelectorAll('[id^=tab-]').forEach(e=>e.classList.toggle('hide', e.id!=='tab-'+t));
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active', b.dataset.tab===t));
+}
+
+async function load(){
+  try{ S = await api('/api/state'); }catch(e){ return; }
+  $('pauseBtn').textContent = S.paused ? '▶️ Lanjutkan' : '⏸ Jeda semua';
+  // akun
+  $('accList').innerHTML = S.accounts.length ? S.accounts.map(a=>`
+    <div class="card">
+      <div class="row between">
+        <div><b>${esc(a.nama)}</b> <span class="mute">@${esc(a.username)}</span></div>
+        <span class="badge ${a.aktif?'on':'off'}">${a.aktif?'● Aktif':'○ Mati'}</span>
+      </div>
+      <div class="mute" style="margin:6px 0 10px">
+        Topik: ${esc(a.keyword||'berita terkini')} · tiap ${a.interval_menit} mnt · jam ${a.jam_mulai}–${a.jam_selesai}<br>
+        Hari ini ${a.hari_ini} posting · berikutnya ${fmt(a.next_post_at)}
+      </div>
+      <div class="row">
+        <button class="sm" onclick="postNow(${a.id})">🚀 Posting sekarang</button>
+        <button class="sm ghost" onclick="upd(${a.id},{aktif:${a.aktif?0:1}})">${a.aktif?'Matikan':'Nyalakan'}</button>
+        <button class="sm ghost" onclick="upd(${a.id},{reply_affiliate:${a.reply_affiliate?0:1}})">Komentar affiliate: ${a.reply_affiliate?'ON':'OFF'}</button>
+        <button class="sm ghost" onclick="preview(${a.id})">👀 Intip berita</button>
+        <button class="sm ghost" onclick="edit(${a.id})">✏️ Ubah</button>
+        <button class="sm danger" onclick="delAcc(${a.id})">Hapus</button>
+      </div>
+      <div id="prev${a.id}"></div>
+    </div>`).join('') : '<p class="mute">Belum ada akun. Tambahkan di atas.</p>';
+  // pilihan akun untuk link
+  $('l_acc').innerHTML = '<option value="">Semua akun</option>' + S.accounts.map(a=>`<option value="${a.id}">${esc(a.nama)}</option>`).join('');
+  // link
+  const nameOf = id => (S.accounts.find(a=>a.id===id)||{}).nama || 'akun '+id;
+  $('linkList').innerHTML = S.links.map(l=>`
+    <div class="card row between">
+      <div style="min-width:0;flex:1"><b>${esc(l.nama)}</b><div class="mute" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(l.url)}</div>
+      <div class="mute">${l.account_id?esc(nameOf(l.account_id)):'Semua akun'} · dipakai ${l.dipakai}x</div></div>
+      <button class="sm danger" onclick="delLink(${l.id})">Hapus</button>
+    </div>`).join('') || '<p class="mute">Belum ada link.</p>';
+  // riwayat
+  $('logList').innerHTML = S.posts.map(p=>`
+    <div class="card">
+      <div class="row between"><b>${esc(p.akun||'-')}</b><span class="mute">${fmt(p.created_at)}</span></div>
+      <div>${p.status==='ok'?'✅':'❌'} ${esc(p.judul)}</div>
+      ${p.reply_id?'<div class="mute">🛒 komentar affiliate terpasang</div>':''}
+      ${p.error?`<div class="err" style="font-size:13px">${esc(p.error)}</div>`:''}
+    </div>`).join('') || '<p class="mute">Belum ada posting.</p>';
+}
+
+async function addAccount(){
+  try{
+    const r = await api('/api/accounts',{nama:$('a_nama').value,token:$('a_token').value,keyword:$('a_keyword').value,
+      interval_menit:$('a_interval').value,jam_mulai:$('a_mulai').value,jam_selesai:$('a_selesai').value});
+    toast('Akun @'+r.username+' tersambung ✅'); ['a_nama','a_token','a_keyword'].forEach(i=>$(i).value=''); load();
+  }catch(e){ toast(e.message) }
+}
+async function upd(id, f){ try{ await api('/api/accounts/'+id, f); load(); }catch(e){ toast(e.message) } }
+async function postNow(id){ try{ const r=await api('/api/accounts/'+id+'/post',{}); toast(r.msg); setTimeout(load,90000); }catch(e){ toast(e.message) } }
+async function delAcc(id){ if(confirm('Hapus akun ini dari bot?')){ await api('/api/accounts/'+id+'/delete',{}); load(); } }
+function edit(id){
+  const a = S.accounts.find(x=>x.id===id);
+  const keyword = prompt('Topik berita (kosong = berita terkini):', a.keyword); if(keyword===null) return;
+  const interval = prompt('Posting tiap berapa menit?', a.interval_menit); if(interval===null) return;
+  const jam = prompt('Jam aktif WIB (mulai-selesai):', a.jam_mulai+'-'+a.jam_selesai); if(jam===null) return;
+  const token = prompt('Token baru (kosongkan jika tidak diganti):', ''); if(token===null) return;
+  const [m,s] = jam.split('-').map(x=>parseInt(x));
+  upd(id,{keyword, interval_menit:interval, jam_mulai:m||0, jam_selesai:s||23, token});
+}
+async function preview(id){
+  $('prev'+id).innerHTML='<p class="mute">Memuat...</p>';
+  try{ const items = await api('/api/news/'+id);
+    $('prev'+id).innerHTML = '<div style="margin-top:10px">'+items.map(i=>`<div class="mute" style="margin:6px 0">• ${esc(i.title)} <i>(${esc(i.source)})</i></div>`).join('')+'</div>';
+  }catch(e){ $('prev'+id).innerHTML=`<p class="err">${esc(e.message)}</p>` }
+}
+async function addLink(){
+  try{ await api('/api/links',{nama:$('l_nama').value,url:$('l_url').value,account_id:$('l_acc').value});
+    $('l_nama').value=$('l_url').value=''; toast('Link ditambahkan'); load(); }catch(e){ toast(e.message) }
+}
+async function delLink(id){ if(confirm('Hapus link ini?')){ await api('/api/links/'+id+'/delete',{}); load(); } }
+async function togglePause(){ await api('/api/pause',{paused:!S.paused}); load(); }
+
+if('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
+api('/api/state').then(()=>{ $('nav').classList.remove('hide'); $('pauseBtn').classList.remove('hide'); showTab('akun'); load(); }).catch(()=>{});
+setInterval(()=>{ if(!$('nav').classList.contains('hide')) load(); }, 60000);
+</script>
+</body>
+</html>
