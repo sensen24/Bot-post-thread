@@ -1,7 +1,7 @@
 // Service worker sederhana supaya dashboard bisa di-"Install" sebagai aplikasi di HP.
-const CACHE = 'autopost-v3';
+const CACHE = 'autopost-v4';
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(['/', '/manifest.json', '/icon.svg'])));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(['/', '/manifest.json', '/icon.svg', '/apple-touch-icon.png'])));
   self.skipWaiting();
 });
 self.addEventListener('activate', e => self.clients.claim());
