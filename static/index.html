@@ -95,9 +95,26 @@ h2{font-size:22px;margin:22px 0 4px;font-weight:800}
 .li-del{border:0;background:none;font-size:18px;cursor:pointer;padding:8px}
 .err{color:var(--bad);font-size:12px}
 
+/* pengaturan */
+.set-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.set-row:last-child{border:0}
+.set-row .t{flex:1;min-width:0}
+.set-row .t b{display:block;font-size:14px}
+.set-row .t small{color:var(--mute);font-size:12px}
+.stepper{display:flex;align-items:center;gap:6px;flex:none}
+.stepper button{width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:var(--card2);font-size:18px;font-weight:700;cursor:pointer}
+.stepper span{min-width:44px;text-align:center;font-weight:800;font-size:16px}
+.chips2{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chips2 button{border:1px solid var(--line);background:var(--card2);border-radius:99px;padding:8px 12px;font-size:13px;font-weight:600;cursor:pointer}
+.chips2 button.on{background:rgba(109,77,255,.25);border-color:var(--a1)}
+.grid-btn{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.grid-btn button{border:1px solid var(--line);background:var(--card2);border-radius:14px;padding:12px 6px;font-size:13px;font-weight:700;cursor:pointer}
+.keys{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+.est{margin-top:10px;padding:10px 12px;border-radius:12px;background:rgba(109,77,255,.12);font-size:13px}
+
 /* bottom nav */
 .nav{position:fixed;left:0;right:0;bottom:0;z-index:30;background:rgba(17,17,28,.92);backdrop-filter:blur(16px);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
-.nav .wrap{display:grid;grid-template-columns:repeat(4,1fr);height:68px;padding:0 6px}
+.nav .wrap{display:grid;grid-template-columns:repeat(5,1fr);height:68px;padding:0 4px}
 .nav button{border:0;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--mute);font-size:11px;font-weight:600;cursor:pointer}
 .nav button em{font-style:normal;font-size:21px;filter:grayscale(1);opacity:.7;transition:.2s}
 .nav button.on{color:#fff}
@@ -181,6 +198,8 @@ details.guide summary::after{content:" ▾";color:var(--mute)}
       <button class="btn" data-open="link">➕ Tambah link affiliate</button>
       <div id="linkList" class="card" style="margin-top:14px"></div>
     </section>
+    <!-- ATUR -->
+    <section id="p-atur" class="page hide"></section>
     <!-- RIWAYAT -->
     <section id="p-log" class="page hide">
       <h2>Riwayat</h2><p class="sub">30 posting terakhir dari semua akun.</p>
@@ -193,6 +212,7 @@ details.guide summary::after{content:" ▾";color:var(--mute)}
     <button data-tab="akun"><em>👤</em>Akun</button>
     <button data-tab="link"><em>🛒</em>Affiliate</button>
     <button data-tab="log"><em>📜</em>Riwayat</button>
+    <button data-tab="atur"><em>⚙️</em>Atur</button>
   </div></nav>
 </div>
 
@@ -236,6 +256,12 @@ details.guide summary::after{content:" ▾";color:var(--mute)}
   <div class="grid2">
     <div class="field"><label>Posting tiap</label><select id="e_int"></select></div>
     <div class="field"><label>Jam aktif (WIB)</label><select id="e_jam"></select></div>
+  </div>
+  <div class="est" id="e_est"></div>
+  <div class="card" style="margin-top:12px;padding:4px 14px">
+    <div class="set-row"><div class="t"><b>🟢 Akun aktif</b><small>Matikan untuk berhenti posting sementara</small></div><label class="sw"><input type="checkbox" id="e_aktif"><span></span></label></div>
+    <div class="set-row"><div class="t"><b>🔥 Ikut tren viral</b><small>Mengutip posting yang sedang ramai</small></div><label class="sw"><input type="checkbox" id="e_tren"><span></span></label></div>
+    <div class="set-row"><div class="t"><b>🛒 Komentar affiliate</b><small>Pasang link produk di kolom komentar</small></div><label class="sw"><input type="checkbox" id="e_kom"><span></span></label></div>
   </div>
   <div class="field"><label>Ganti token (opsional)</label><input id="e_token" placeholder="kosongkan jika tidak diganti" autocomplete="off"></div>
   <div style="display:grid;gap:10px;margin-top:20px">
@@ -294,10 +320,10 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 const fmt = ts => ts ? new Date(ts*1000).toLocaleString("id-ID",{timeZone:"Asia/Jakarta",day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"}) : "-";
 const ago = ts => { if(!ts) return "-"; const d = Math.round((ts*1000 - Date.now())/60000);
   if (d <= 0) return "sebentar lagi"; if (d < 60) return d + " menit lagi"; return Math.round(d/60) + " jam lagi"; };
-let S = {accounts:[], links:[], posts:[], paused:false}, W = [], R = {}, tab = "home", editId = null, confirmFn = null;
+let S = {accounts:[], links:[], posts:[], paused:false}, W = [], R = {}, G = {settings:{}}, tab = "home", editId = null, confirmFn = null;
 
 const TOPIK = ["teknologi","gadget","otomotif","fashion","kecantikan","kuliner","olahraga","ekonomi","hiburan"];
-const INTERVAL = [[30,"30 menit"],[60,"1 jam"],[90,"1,5 jam"],[120,"2 jam"],[180,"3 jam"],[240,"4 jam"],[360,"6 jam"]];
+const INTERVAL = [[15,"15 menit"],[30,"30 menit"],[45,"45 menit"],[60,"1 jam"],[90,"1,5 jam"],[120,"2 jam"],[180,"3 jam"],[240,"4 jam"],[360,"6 jam"],[480,"8 jam"],[720,"12 jam"],[1440,"24 jam"]];
 const JAM = [["6-23","06–23 (rekomendasi)"],["7-22","07–22"],["8-21","08–21"],["0-0","24 jam"],["18-2","18–02 (malam)"]];
 
 function toast(m){ const t = $("toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 2600); }
@@ -315,7 +341,7 @@ function showLogin(){ $("loginView").classList.remove("hide"); $("appView").clas
 function showApp(){ $("loginView").classList.add("hide"); $("appView").classList.remove("hide"); }
 function go(t){
   tab = t;
-  ["home","akun","link","log"].forEach(x => $("p-"+x).classList.toggle("hide", x !== t));
+  ["home","akun","link","log","atur"].forEach(x => $("p-"+x).classList.toggle("hide", x !== t));
   document.querySelectorAll(".nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === t));
   scrollTo({top:0, behavior:"smooth"});
 }
@@ -395,8 +421,84 @@ const logRow = p => `<div class="list-item">
   <div class="li-body"><b>${esc(p.judul)}</b><small>${esc(p.akun || "-")} · ${fmt(p.created_at)}${hasReply(p) ? " · 🛒 komentar" : ""}</small>
   ${p.error ? `<div class="err" style="${p.status === "skip" ? "color:var(--mute)" : ""}">${esc(p.error)}</div>` : ""}</div></div>`;
 
+function estimasi(interval, mulai, selesai){
+  const jam = mulai === selesai ? 24 : ((selesai - mulai) % 24 + 24) % 24;
+  const perHari = Math.floor(jam * 60 / Math.max(10, interval));
+  const batas = (G.settings.max_post_per_hari || {}).value || 24;
+  return `📈 Perkiraan ±<b>${Math.min(perHari, batas)}</b> posting/hari` + (perHari > batas ? ` <span style="color:var(--warn)">(dibatasi ${batas}/hari)</span>` : "");
+}
+const durasi = m => m < 60 ? m + " menit" : (m / 60).toString().replace(".", ",") + " jam";
+
+function renderAtur(){
+  const st = G.settings || {}, v = n => (st[n] || {}).value;
+  const stepper = (n, step, unit) => `<div class="set-row"><div class="t"><b>${esc(st[n].label)}</b><small>${st[n].min}–${st[n].max}${unit ? " " + unit : ""}</small></div>
+    <div class="stepper"><button data-step="${n}" data-d="-${step}">−</button><span id="v_${n}">${v(n)}</span><button data-step="${n}" data-d="${step}">+</button></div></div>`;
+  const toggle = n => `<div class="set-row"><div class="t"><b>${esc(st[n].label)}</b></div><label class="sw"><input type="checkbox" data-setbool="${n}" ${v(n) ? "checked" : ""}><span></span></label></div>`;
+  const keys = G.ai_keys || {};
+  const n = S.accounts.length;
+  $("p-atur").innerHTML = `
+    <h2>Pengaturan</h2><p class="sub">Semua perubahan langsung berlaku, tanpa deploy ulang.</p>
+
+    <div class="label">📅 Jadwal semua akun (${n})</div>
+    <div class="card">
+      <b style="font-size:14px">⏰ Posting setiap</b>
+      <div class="chips2">${INTERVAL.map(([m,t]) => `<button data-bulk="interval_menit" data-v="${m}">${t}</button>`).join("")}</div>
+      <b style="font-size:14px;display:block;margin-top:14px">🕘 Jam aktif (WIB)</b>
+      <div class="chips2">${JAM.map(([v,t]) => `<button data-bulkjam="${v}">${t.replace(" (rekomendasi)","")}</button>`).join("")}</div>
+      <div class="grid-btn">
+        <button data-bulk="aktif" data-v="1">🟢 Nyalakan semua</button><button data-bulk="aktif" data-v="0">⚪ Matikan semua</button>
+        <button data-bulk="ikut_tren" data-v="1">🔥 Tren semua ON</button><button data-bulk="ikut_tren" data-v="0">🔥 Tren semua OFF</button>
+        <button data-bulk="reply_affiliate" data-v="1">🛒 Komentar ON</button><button data-bulk="reply_affiliate" data-v="0">🛒 Komentar OFF</button>
+      </div>
+      <p class="sub" style="margin:10px 0 0">Atur satu akun saja lewat tab 👤 Akun → ✏️ Ubah.</p>
+    </div>
+
+    <div class="label">🛡️ Batas aman</div>
+    <div class="card" style="padding:4px 16px">
+      ${stepper("max_post_per_hari", 1)}${stepper("tren_per_hari", 1)}${stepper("tren_jeda_menit", 15, "menit")}${stepper("tren_umur_jam", 1, "jam")}
+    </div>
+
+    <div class="label">🤖 Tugas AI</div>
+    <div class="card" style="padding:4px 16px">
+      <div class="set-row"><div class="t"><b>API key</b><small>Diisi di Railway → Variables</small></div>
+        <div class="keys">${Object.entries({gemini:"Gemini", groq:"Groq"}).map(([k,t]) => `<span class="chip">${keys[k] ? "✅" : "❌"} ${t}</span>`).join("")}</div></div>
+      ${toggle("ai_caption")}${toggle("ai_penyaring")}${toggle("ai_pencocok")}${toggle("ai_komentar")}
+      <p class="sub" style="margin:8px 0">Kalau dimatikan, bot tetap jalan dengan cara biasa (tanpa AI).</p>
+    </div>
+
+    <div class="label">🔔 Notifikasi Telegram</div>
+    <div class="card" style="padding:4px 16px">
+      ${toggle("notif_sukses")}${toggle("notif_gagal")}${toggle("notif_tren")}${toggle("notif_bug")}${toggle("notif_harian")}
+      <div class="set-row"><div class="t"><b>📊 Jam laporan harian</b><small>Laporan + cadangan data</small></div>
+        <select id="jamLaporan" style="width:auto;background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:8px">
+          ${Array.from({length:24}, (_, h) => `<option value="${h}" ${h === v("jam_laporan") ? "selected" : ""}>${String(h).padStart(2,"0")}.00</option>`).join("")}
+        </select></div>
+    </div>
+
+    <div class="label">ℹ️ Sistem</div>
+    <div class="card" style="padding:4px 16px">
+      <div class="set-row"><div class="t"><b>${S.paused ? "⏸ Posting dijeda" : "▶️ Bot berjalan"}</b><small>Hentikan semua posting sementara</small></div>
+        <label class="sw"><input type="checkbox" data-act2="pause" ${S.paused ? "" : "checked"}><span></span></label></div>
+      <div class="set-row"><div class="t"><b>🖥️ Server menyala sejak</b><small>${fmt(G.server_since)}</small></div></div>
+      <div class="set-row"><div class="t"><b>🌐 Website jualan</b><small>${esc(G.website_url || "-")}</small></div></div>
+      <div class="set-row"><div class="t"><b>🔐 Password & token</b><small>Ganti lewat Railway → Variables (ADMIN_PASSWORD)</small></div></div>
+    </div>`;
+}
+
+let saveTimer, pending = {};
+function saveSetting(name, value){
+  G.settings[name].value = value;
+  pending[name] = value;  // kumpulkan semua perubahan, kirim sekaligus
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(async () => {
+    const kirim = pending; pending = {};
+    try { await api("/api/settings", kirim); toast("✅ Tersimpan"); } catch(e) { toast("⚠️ " + e.message); }
+  }, 400);
+}
+
 function render(){
   renderHome();
+  if (G.settings && G.settings.max_post_per_hari) renderAtur();
   $("accList").innerHTML = S.accounts.map(accCard).join("") ||
     `<div class="empty"><div class="big">👤</div><b>Belum ada akun</b>Tekan tombol di atas lalu tempel token akun Threads kamu.</div>`;
   const names = Object.fromEntries(S.accounts.map(a => [a.id, a.nama]));
@@ -412,7 +514,7 @@ function render(){
 
 async function load(spin){
   if (spin) { $("refreshBtn").classList.remove("spin"); void $("refreshBtn").offsetWidth; $("refreshBtn").classList.add("spin"); }
-  try { [S, W, R] = await Promise.all([api("/api/state"), api("/api/workers"), api("/api/laporan")]); showApp(); render(); } catch(e) {}
+  try { [S, W, R, G] = await Promise.all([api("/api/state"), api("/api/workers"), api("/api/laporan"), api("/api/settings")]); showApp(); render(); } catch(e) {}
 }
 
 /* ---------- sheets ---------- */
@@ -450,7 +552,7 @@ $("refreshBtn").addEventListener("click", () => load(true));
 $("overlay").addEventListener("click", closeSheets);
 
 document.addEventListener("click", async e => {
-  const t = e.target.closest("button, input[data-toggle]");
+  const t = e.target.closest("button, input[data-toggle], input[data-setbool], input[data-act2]");
   if (!t) return;
   const d = t.dataset;
   if (d.tab) return go(d.tab);
@@ -469,6 +571,23 @@ document.addEventListener("click", async e => {
   }
   if (d.toggle) { const on = t.checked; await api("/api/accounts/" + d.toggle, {aktif: on ? 1 : 0}); toast(on ? "🟢 Akun dinyalakan" : "⚪ Akun dimatikan"); return load(); }
   if (d.post) { await api(`/api/accounts/${d.post}/post`, {}); toast("🚀 Sedang memposting… cek Riwayat 1–2 menit lagi"); return setTimeout(load, 90000); }
+  if (d.step) {
+    const st = G.settings[d.step]; const nv = Math.max(st.min, Math.min(st.max, st.value + Number(d.d)));
+    $("v_" + d.step).textContent = nv; return saveSetting(d.step, nv);
+  }
+  if (d.setbool) { return saveSetting(d.setbool, t.checked ? 1 : 0); }
+  if (d.act2 === "pause") { await api("/api/pause", {paused: !t.checked}); toast(t.checked ? "▶️ Posting dilanjutkan" : "⏸ Semua posting dijeda"); return load(); }
+  if (d.bulk) {
+    const label = {interval_menit: "⏰ Posting tiap " + durasi(+d.v), aktif: d.v === "1" ? "🟢 Semua akun dinyalakan" : "⚪ Semua akun dimatikan",
+                   ikut_tren: "🔥 Tren " + (d.v === "1" ? "ON" : "OFF"), reply_affiliate: "🛒 Komentar " + (d.v === "1" ? "ON" : "OFF")}[d.bulk];
+    return confirmBox("Terapkan ke semua akun?", label + " untuk " + S.accounts.length + " akun.", async () => {
+      await api("/api/accounts/bulk", {[d.bulk]: d.v}); toast("✅ " + label); load(); });
+  }
+  if (d.bulkjam) {
+    const [m, s2] = d.bulkjam.split("-").map(Number);
+    return confirmBox("Terapkan ke semua akun?", "Jam aktif " + (m === s2 ? "24 jam" : m + "–" + s2) + " untuk " + S.accounts.length + " akun.", async () => {
+      await api("/api/accounts/bulk", {jam_mulai: m, jam_selesai: s2}); toast("✅ Jam aktif diubah"); load(); });
+  }
   if (d.tren) { const a = S.accounts.find(x => x.id == d.tren); await api("/api/accounts/" + a.id, {ikut_tren: a.ikut_tren ? 0 : 1});
     toast(a.ikut_tren ? "Ikut tren dimatikan" : "🔥 Ikut tren dinyalakan"); return load(); }
   if (d.reply) { const a = S.accounts.find(x => x.id == d.reply); await api("/api/accounts/" + a.id, {reply_affiliate: a.reply_affiliate ? 0 : 1});
@@ -484,7 +603,9 @@ document.addEventListener("click", async e => {
   if (d.edit) {
     const a = S.accounts.find(x => x.id == d.edit); editId = a.id;
     $("e_title").textContent = "Ubah " + a.nama; $("e_nama").value = a.nama; $("e_kw").value = a.keyword || ""; $("e_token").value = "";
-    setInt($("e_int"), a.interval_menit); setJam($("e_jam"), a); return openSheet("edit");
+    setInt($("e_int"), a.interval_menit); setJam($("e_jam"), a);
+    $("e_aktif").checked = !!a.aktif; $("e_tren").checked = !!a.ikut_tren; $("e_kom").checked = !!a.reply_affiliate;
+    updEst(); return openSheet("edit");
   }
   if (d.act === "newreport") {
     $("r_text").textContent = "Menyusun laporan…"; $("r_time").textContent = ""; openSheet("report");
@@ -509,9 +630,16 @@ $("saveAdd").addEventListener("click", e => busy(e.currentTarget, async () => {
   ["f_token","f_nama","f_kw"].forEach(i => $(i).value = "");
   closeSheets(); toast("✅ @" + r.username + " tersambung!"); await load(); go("akun");
 }));
+document.addEventListener("change", e => {
+  if (e.target.id === "jamLaporan") saveSetting("jam_laporan", Number(e.target.value));
+  if (["e_int", "e_jam"].includes(e.target.id)) updEst();
+});
+function updEst(){ const j = jamValue($("e_jam")); $("e_est").innerHTML = estimasi(Number($("e_int").value), j.jam_mulai, j.jam_selesai); }
+
 $("saveEdit").addEventListener("click", e => busy(e.currentTarget, async () => {
   await api("/api/accounts/" + editId, {nama: $("e_nama").value, keyword: $("e_kw").value, interval_menit: $("e_int").value,
-    token: $("e_token").value.trim(), ...jamValue($("e_jam"))});
+    token: $("e_token").value.trim(), ...jamValue($("e_jam")),
+    aktif: $("e_aktif").checked ? 1 : 0, ikut_tren: $("e_tren").checked ? 1 : 0, reply_affiliate: $("e_kom").checked ? 1 : 0});
   closeSheets(); toast("✅ Perubahan disimpan"); load();
 }));
 $("delAcc").addEventListener("click", () => {
