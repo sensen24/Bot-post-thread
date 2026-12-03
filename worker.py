@@ -1,9 +1,11 @@
-"""Pekerja otomatis: cek jadwal tiap akun, ambil berita, posting, lalu taruh link affiliate di komentar."""
+"""Logika posting 1 akun: ambil berita, posting, lalu taruh link affiliate di komentar.
+Penjadwalan dijalankan oleh pekerja di workers.py."""
 import random
 import threading
 import time
 from datetime import datetime, timedelta, timezone
 
+import ai
 import config
 import db
 import news
@@ -48,75 +50,52 @@ def run_account(acc_id, manual=False):
 
         # 1) ambil berita baru yang belum pernah diposting akun mana pun (3 hari terakhir)
         sudah = db.posted_urls_since(3 * 86400)
-        items = [i for i in news.fetch(acc["keyword"]) if i["link"] not in sudah]
-        if not items:
-            return f"[{acc['nama']}] Tidak ada berita baru."
-        item = items[0]
+        items = [i for i in news.fetch_cached(acc["keyword"]) if i["link"] not in sudah]
+        # 🛡️ Penyaring Berita (AI): lewati berita duka / sensitif
+        item, dilewati = None, 0
+        for cand in items[:6]:
+            if ai.aman(cand):
+                item = cand
+                break
+            db.add_post(acc_id, cand["link"], cand["title"], "", "", "skip", "dilewati penyaring")
+            dilewati += 1
+        if not item:
+            return f"[{acc['nama']}] Tidak ada berita baru yang aman" + (f" ({dilewati} dilewati)" if dilewati else "") + "."
 
-        # 2) posting berita
+        # 2) ✍️ Penulis Caption (AI) lalu posting
+        cap = ai.caption(item, acc["keyword"])
         try:
-            post_id = threads_api.publish_text(acc["token"], news.make_post_text(item))
+            post_id = threads_api.publish_text(acc["token"], news.make_post_text(item, cap))
         except threads_api.ThreadsError as e:
             db.add_post(acc_id, item["link"], item["title"], "", "", "gagal", str(e))
+            db.log_error(f"Threads {acc['nama']}", e)
             return f"❌ [{acc['nama']}] Gagal posting: {e}"
 
-        # 3) link affiliate di kolom komentar
+        # 3) 🎯 Pencocok Produk + 💬 Penulis Komentar (AI) di kolom komentar
         reply_id, info = "", ""
-        link = db.pick_link(acc_id) if acc["reply_affiliate"] else None
+        link = None
+        if acc["reply_affiliate"]:
+            links = db.links_for(acc_id)
+            link = ai.pilih_link(item, links) or db.pick_link(acc_id)
         if link:
             time.sleep(random.randint(20, 60))  # jeda wajar sebelum komentar
             try:
-                reply_id = threads_api.publish_text(acc["token"], news.make_affiliate_text(link), reply_to_id=post_id)
+                reply_id = threads_api.publish_text(acc["token"], ai.komentar(item, link), reply_to_id=post_id)
                 db.mark_link_used(link["id"])
                 info = f"\n🛒 Komentar affiliate: {link['nama']}"
             except threads_api.ThreadsError as e:
-                info = f"\n⚠️ Komentar affiliate gagal: {e}"
+                info = f"\n⚠️ Komentar affiliate gagal (akan dicoba lagi): {e}"
+        if cap:
+            info += "\n✍️ Caption ditulis AI"
 
         db.add_post(acc_id, item["link"], item["title"], post_id, reply_id, "ok")
         return f"✅ [{acc['nama']}] Terposting: {item['title']}{info}"
     except Exception as e:  # jaga supaya pekerja tidak mati
+        db.log_error(f"posting akun {acc_id}", e)
         return f"❌ Error akun {acc_id}: {e}"
     finally:
         with _busy_lock:
             _busy.discard(acc_id)
-
-
-def _refresh_tokens():
-    """Perpanjang token tiap 7 hari (token Threads berlaku 60 hari)."""
-    week_ago = int(time.time()) - 7 * 86400
-    for acc in db.list_accounts(with_token=True):
-        if acc["token_updated_at"] < week_ago:
-            try:
-                new = threads_api.refresh_token(acc["token"])
-                db.update_account(acc["id"], token=new, token_updated_at=int(time.time()))
-            except threads_api.ThreadsError as e:
-                notify(f"⚠️ Token {acc['nama']} gagal diperpanjang: {e}\nGanti token lewat dashboard.")
-                db.update_account(acc["id"], token_updated_at=int(time.time()) - 6 * 86400)  # coba lagi besok
-
-
-def loop():
-    last_refresh = 0
-    while True:
-        try:
-            if time.time() - last_refresh > 3600:
-                _refresh_tokens()
-                last_refresh = time.time()
-            if not db.is_paused():
-                now = int(time.time())
-                for acc in db.list_accounts():
-                    if acc["aktif"] and acc["next_post_at"] <= now and _in_active_hours(acc):
-                        msg = run_account(acc["id"])
-                        print(msg, flush=True)
-                        if msg.startswith(("✅", "❌")):
-                            notify(msg)
-                        time.sleep(random.randint(30, 90))  # jangan posting semua akun bersamaan
-        except Exception as e:
-            print("Worker error:", e, flush=True)
-        time.sleep(30)
-
-
-def start():
-    threading.Thread(target=loop, daemon=True, name="worker").start()
 
 
 def post_now_async(acc_id):

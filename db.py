@@ -6,6 +6,14 @@ import time
 import config
 
 _lock = threading.Lock()
+START_TIME = time.time()
+ERRORS = []  # catatan error terakhir (di memori) untuk laporan Claude
+
+
+def log_error(sumber, pesan):
+    print(f"[{sumber}] {pesan}", flush=True)
+    ERRORS.append((time.time(), sumber, str(pesan)[:300]))
+    del ERRORS[:-40]
 
 
 def _conn():
@@ -147,6 +155,11 @@ def pick_link(account_id):
     )
 
 
+def links_for(account_id):
+    """Semua link aktif yang boleh dipakai akun ini (khusus akun + umum)."""
+    return q("SELECT * FROM links WHERE aktif=1 AND (account_id=? OR account_id IS NULL) ORDER BY dipakai ASC", (account_id,))
+
+
 def mark_link_used(link_id):
     run("UPDATE links SET dipakai = dipakai + 1 WHERE id=?", (link_id,))
 
@@ -171,7 +184,7 @@ def recent_posts(limit=30):
 def posted_urls_since(seconds):
     """Semua berita yang sudah diposting (oleh akun mana pun) dalam rentang waktu ini."""
     since = int(time.time()) - seconds
-    return {r["berita_url"] for r in q("SELECT berita_url FROM posts WHERE created_at > ? AND status='ok'", (since,))}
+    return {r["berita_url"] for r in q("SELECT berita_url FROM posts WHERE created_at > ? AND status IN ('ok','skip')", (since,))}
 
 
 def count_posts_today(account_id):

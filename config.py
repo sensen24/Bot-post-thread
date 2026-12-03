@@ -26,3 +26,6 @@ TZ_OFFSET_HOURS = 7
 
 # Batas aman: maksimal posting per akun per hari
 MAX_POST_PER_HARI = int(os.environ.get("MAX_POST_PER_HARI", "24"))
+
+# Website jualan (dicek oleh laporan Claude)
+WEBSITE_URL = os.environ.get("WEBSITE_URL", "https://sheanbot.com/autopost-bot/")

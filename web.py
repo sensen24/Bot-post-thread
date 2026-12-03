@@ -11,6 +11,7 @@ import db
 import news
 import threads_api
 import worker
+import workers
 
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 TYPES = {".html": "text/html; charset=utf-8", ".json": "application/manifest+json",
@@ -29,6 +30,12 @@ def _int(v, default):
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
+
+    def handle_one_request(self):
+        try:
+            super().handle_one_request()
+        except Exception as e:  # catat error dashboard supaya ikut dibaca Claude
+            db.log_error("Dashboard", e)
 
     # ---------- helper ----------
     def _send(self, code, body, ctype="application/json", headers=None):
@@ -84,6 +91,13 @@ class Handler(BaseHTTPRequestHandler):
                 "links": db.list_links(),
                 "posts": db.recent_posts(30),
             })
+        if p == "/api/laporan":
+            try:
+                return self._send(200, json.loads(db.get_setting("laporan_claude", "{}")))
+            except ValueError:
+                return self._send(200, {})
+        if p == "/api/workers":
+            return self._send(200, workers.status_list())
         if p.startswith("/api/news/"):
             acc = db.get_account(_int(p.rsplit("/", 1)[1], 0))
             if not acc:
@@ -166,6 +180,12 @@ class Handler(BaseHTTPRequestHandler):
         if p.startswith("/api/links/") and p.endswith("/delete"):
             db.delete_link(_int(p.split("/")[3], 0))
             return self._send(200, {"ok": True})
+        if p.startswith("/api/workers/") and p.endswith("/run"):
+            key = p.split("/")[3]
+            if key not in workers.JOBS:
+                return self._send(404, {"error": "pekerja tidak ada"})
+            started = workers.run(key, manual=True)
+            return self._send(200, {"ok": True, "msg": "Mulai bekerja" if started else "Sedang bekerja"})
         if p == "/api/pause":
             db.set_setting("paused", 1 if b.get("paused") else 0)
             return self._send(200, {"ok": True})

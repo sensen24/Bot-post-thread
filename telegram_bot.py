@@ -11,18 +11,22 @@ import config
 import db
 import news
 import worker
+import workers
 
 API = f"https://api.telegram.org/bot{config.TELEGRAM_TOKEN}"
 
 # ---------- tombol menu utama (selalu tampil di bawah) ----------
 B_STATUS, B_POST, B_NEWS, B_LOG = "📊 Status", "🚀 Posting Sekarang", "📰 Intip Berita", "📜 Riwayat"
 B_LINK, B_AKUN, B_PAUSE, B_RESUME, B_HELP = "🛒 Link Affiliate", "⚙️ Akun On/Off", "⏸ Jeda Semua", "▶️ Lanjutkan", "❓ Bantuan"
+B_WORKERS = "👷 Pekerja"
+B_REPORT = "🩺 Laporan Claude"
 
 MAIN_MENU = {
     "keyboard": [
         [B_STATUS, B_POST],
         [B_NEWS, B_LOG],
         [B_LINK, B_AKUN],
+        [B_WORKERS, B_REPORT],
         [B_PAUSE, B_RESUME],
         [B_HELP],
     ],
@@ -39,10 +43,13 @@ Tekan tombol di bawah layar:
 {B_LOG} – 10 posting terakhir
 {B_LINK} – tambah / hapus link affiliate
 {B_AKUN} – nyalakan / matikan akun
+{B_WORKERS} – cek 10 pekerja otomatis
+{B_REPORT} – minta Claude memeriksa bot & menulis cara memperbaiki
 {B_PAUSE} / {B_RESUME} – hentikan / lanjutkan semua posting
 
 ➕ Tambah akun Threads lewat dashboard web."""
 
+LAST_POLL = [0]  # waktu terakhir berhasil cek pesan Telegram
 _state = {}  # chat_id -> {"step": ..., "data": ...} untuk alur tanya-jawab
 
 
@@ -66,7 +73,7 @@ def send(chat_id, text, markup=None):
             params.pop("parse_mode")
             _api("sendMessage", **params)
     except Exception as e:
-        print("Telegram send error:", e, flush=True)
+        db.log_error("Telegram kirim", e)
 
 
 def edit(chat_id, msg_id, text, markup=None):
@@ -125,13 +132,39 @@ def _links_view():
     return text, {"inline_keyboard": kb}
 
 
+def _workers_view():
+    rows = workers.status_list()
+    lines = []
+    for i, w in enumerate(rows):
+        if i == 0:
+            lines.append("🤖 PEKERJA AI")
+        if i > 0 and rows[i - 1]["ai"] and not w["ai"]:
+            lines.append("👷 PEKERJA SISTEM")
+        st = "⏳" if w["running"] else ("🟢" if w["ok"] else ("🔴" if w["ok"] is False else "⚪"))
+        lines.append(f"{st} {w['emoji']} *{w['nama']}* · {w['jadwal']}\n     {w['msg']}\n     🕐 {_fmt_time(w['last'])}")
+    kb = [[{"text": f"▶️ {w['emoji']} {w['nama']}", "callback_data": f"wrun:{w['key']}"}] for w in rows]
+    kb.append([{"text": "🔄 Segarkan", "callback_data": "wlist"}, {"text": "❌ Tutup", "callback_data": "close"}])
+    return "👷 *10 Pekerja Otomatis*\n🟢 sehat · 🔴 error · ⏳ sedang kerja · ⚪ belum jalan\n▶️ = jalankan sekarang (pekerja AI: tes AI-nya)\n\n" + "\n\n".join(lines), {"inline_keyboard": kb}
+
+
+def _laporan_text():
+    try:
+        r = json.loads(db.get_setting("laporan_claude", "{}"))
+    except ValueError:
+        r = {}
+    if not r.get("text"):
+        return ("🩺 Belum ada laporan.\n\nTekan tombol di bawah. Claude akan memeriksa akun, pekerja, dan riwayat error, "
+                "lalu mengirim laporan berisi cara memperbaikinya (sekitar 30 detik).")
+    return f"🩺 Laporan terakhir · {_fmt_time(r['time'])}\n\n{r['text']}"
+
+
 def _log_text():
     rows = db.recent_posts(10)
     if not rows:
         return "📜 Belum ada posting."
     return "📜 *10 Posting Terakhir*\n\n" + "\n".join(
-        f"{'✅' if p['status'] == 'ok' else '❌'} {_fmt_time(p['created_at'])} · {p['akun']}\n"
-        f"     {p['judul'][:70]}{' 🛒' if p['reply_id'] else ''}" for p in rows)
+        f"{'✅' if p['status'] == 'ok' else ('🛡️' if p['status'] == 'skip' else '❌')} {_fmt_time(p['created_at'])} · {p['akun']}\n"
+        f"     {p['judul'][:70]}{' 🛒' if p['reply_id'] not in ('', 'gagal', None) else ''}" for p in rows)
 
 
 # ---------- pesan teks ----------
@@ -175,6 +208,13 @@ def handle_text(chat_id, text):
     if text == B_LINK or cmd == "/links":
         t, kb = _links_view()
         return send(chat_id, t, kb)
+    if text == B_WORKERS or cmd == "/pekerja":
+        t, kb = _workers_view()
+        return send(chat_id, t, kb)
+    if text == B_REPORT or cmd == "/laporan":
+        return send(chat_id, _laporan_text(), {"inline_keyboard": [
+            [{"text": "🩺 Buat laporan baru", "callback_data": "wrun:ai_laporan"}],
+            [{"text": "❌ Tutup", "callback_data": "close"}]]})
     if text == B_AKUN:
         return send(chat_id, "⚙️ Tekan akun untuk menyalakan 🟢 / mematikan ⚪:", _akun_buttons("toggle", show_status=True))
     if text == B_PAUSE or cmd == "/pause":
@@ -230,6 +270,17 @@ def handle_callback(cq):
                               "Nama Produk | https://link-affiliate\n\n"
                               "Contoh:\nEarbuds TWS Bass | https://s.shopee.co.id/abc",
              {"inline_keyboard": [[{"text": "❌ Batal", "callback_data": "cancel"}]]})
+    elif action == "wlist":
+        t, kb = _workers_view()
+        edit(chat_id, msg_id, t.replace("*", ""), kb)
+    elif action == "wrun":
+        j = workers.JOBS.get(val)
+        toast = f"▶️ {j['nama']} mulai bekerja" if workers.run(val, manual=True) else "⏳ Pekerja ini sedang bekerja"
+        if val == "ai_laporan":
+            edit(chat_id, msg_id, "🩺 Claude sedang memeriksa bot... laporan dikirim sebentar lagi (±30 detik).")
+        else:
+            t, kb = _workers_view()
+            edit(chat_id, msg_id, t.replace("*", ""), kb)
     elif action == "dellink":
         db.delete_link(int(val))
         toast = "🗑 Link dihapus"
@@ -248,6 +299,7 @@ def loop():
     while True:
         try:
             res = _api("getUpdates", offset=offset, timeout=50, allowed_updates=["message", "callback_query"])
+            LAST_POLL[0] = time.time()
             for upd in res.get("result", []):
                 offset = upd["update_id"] + 1
                 cq = upd.get("callback_query")
@@ -265,9 +317,10 @@ def loop():
                     elif msg.get("text"):
                         handle_text(chat_id, msg["text"])
                 except Exception as e:
+                    db.log_error("Telegram perintah", e)
                     send(chat_id, f"⚠️ Error: {e}")
         except Exception as e:
-            print("Telegram error:", e, flush=True)
+            db.log_error("Telegram", e)
             time.sleep(5)
 
 
