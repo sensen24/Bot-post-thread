@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 
 import ai
 import config
+import settings
 import db
 import news
 import threads_api
@@ -46,8 +47,9 @@ def run_account(acc_id, manual=False):
             return "Akun tidak ditemukan."
         if not manual:
             _schedule_next(acc)
-        if db.count_posts_today(acc_id) >= config.MAX_POST_PER_HARI:
-            return f"Batas {config.MAX_POST_PER_HARI} posting/hari untuk {acc['nama']} sudah tercapai."
+        batas = settings.get("max_post_per_hari")
+        if db.count_posts_today(acc_id) >= batas:
+            return f"Batas {batas} posting/hari untuk {acc['nama']} sudah tercapai."
 
         # 1) ambil berita baru yang belum pernah diposting akun mana pun (3 hari terakhir)
         sudah = db.posted_urls_since(3 * 86400)
@@ -97,6 +99,12 @@ def run_account(acc_id, manual=False):
     finally:
         with _busy_lock:
             _busy.discard(acc_id)
+
+
+def notify_cat(cat, text):
+    """Kirim notifikasi hanya kalau kategori ini dinyalakan di web panel (⚙️ Atur → Notifikasi)."""
+    if settings.get("notif_" + cat):
+        notify(text)
 
 
 def post_now_async(acc_id):

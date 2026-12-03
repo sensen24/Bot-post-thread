@@ -25,6 +25,7 @@ import ai
 import config
 import db
 import news
+import settings
 import threads_api
 import worker
 
@@ -66,9 +67,13 @@ def status_list(kind=None):
     return out
 
 
+def _hour(j):
+    return j["at_hour"]() if callable(j["at_hour"]) else j["at_hour"]
+
+
 def _jadwal_text(j):
     if j["at_hour"] is not None:
-        return f"tiap hari jam {j['at_hour']:02d}.00"
+        return f"tiap hari jam {_hour(j):02d}.00"
     s = j["every"]
     return f"tiap {s // 3600} jam" if s >= 3600 else (f"tiap {s // 60} menit" if s >= 60 else f"tiap {s} detik")
 
@@ -78,7 +83,7 @@ def _due(j):
     if j["at_hour"] is not None:
         now = datetime.now(worker.WIB)
         last_day = datetime.fromtimestamp(last, worker.WIB).date() if last else None
-        return now.hour >= j["at_hour"] and last_day != now.date()
+        return now.hour >= _hour(j) and last_day != now.date()
     return time.time() - last >= j["every"]
 
 
@@ -123,7 +128,10 @@ def alarm(key, text, force=False, every=6 * 3600):
     old_h, _, old_t = last.partition(":")
     if force or old_h != h or time.time() - float(old_t or 0) > every:
         db.set_setting("alarm_" + key, f"{h}:{time.time()}")
-        worker.notify(text)
+        if force:
+            worker.notify(text)
+        else:
+            worker.notify_cat("bug", text)
 
 
 def loop():
@@ -161,8 +169,10 @@ def m_pemosting():
         if acc["aktif"] and acc["next_post_at"] <= now and worker._in_active_hours(acc):
             msg = worker.run_account(acc["id"])
             print(msg, flush=True)
-            if msg.startswith(("✅", "❌")):
-                worker.notify(msg)
+            if msg.startswith("✅"):
+                worker.notify_cat("sukses", msg)
+            elif msg.startswith("❌"):
+                worker.notify_cat("gagal", msg)
             n += 1
             time.sleep(random.randint(30, 90))
     teks = f"{n} akun diproses" if n else "Menunggu jadwal posting"
@@ -198,9 +208,9 @@ def m_tren():
     for acc in db.list_accounts(with_token=True):
         if not (acc["aktif"] and acc.get("ikut_tren", 1) and worker._in_active_hours(acc)):
             continue
-        if (db.count_tren_today(acc["id"]) >= config.TREN_PER_HARI
-                or now - db.last_tren_at(acc["id"]) < config.TREN_JEDA_MENIT * 60
-                or db.count_posts_today(acc["id"]) >= config.MAX_POST_PER_HARI):
+        if (db.count_tren_today(acc["id"]) >= settings.get("tren_per_hari")
+                or now - db.last_tren_at(acc["id"]) < settings.get("tren_jeda_menit") * 60
+                or db.count_posts_today(acc["id"]) >= settings.get("max_post_per_hari")):
             continue
         kw = acc["keyword"] or "viral"
         try:
@@ -221,7 +231,7 @@ def m_tren():
                 umur = now - datetime.strptime(d.get("timestamp", ""), "%Y-%m-%dT%H:%M:%S%z").timestamp()
             except ValueError:
                 continue
-            if umur > config.TREN_UMUR_JAM * 3600 or d.get("is_reply") or not (d.get("text") or "").strip():
+            if umur > settings.get("tren_umur_jam") * 3600 or d.get("is_reply") or not (d.get("text") or "").strip():
                 continue
             if "threads:" + d["id"] in sudah:
                 continue
@@ -239,7 +249,7 @@ def m_tren():
         except threads_api.ThreadsError as e:
             db.add_post(acc["id"], "threads:" + kandidat["id"], judul, "", "", "gagal", str(e))
             db.log_error(f"Tren {acc['nama']}", e)
-            worker.notify(f"❌ [{acc['nama']}] Gagal ikut tren: {e}")
+            worker.notify_cat("gagal", f"❌ [{acc['nama']}] Gagal ikut tren: {e}")
             continue
         rid, link = "", None
         if acc["reply_affiliate"]:
@@ -252,7 +262,7 @@ def m_tren():
             except threads_api.ThreadsError:
                 rid = ""
         db.add_post(acc["id"], "threads:" + kandidat["id"], judul, pid, rid, "ok")
-        worker.notify(f"🔥 [{acc['nama']}] Ikut tren: mengutip @{kandidat['username']}\n{kandidat.get('permalink', '')}"
+        worker.notify_cat("tren", f"🔥 [{acc['nama']}] Ikut tren: mengutip @{kandidat['username']}\n{kandidat.get('permalink', '')}"
                       + (f"\n🛒 Komentar affiliate: {link['nama']}" if rid else ""))
         hasil.append(acc["nama"])
         time.sleep(random.randint(30, 90))
@@ -260,7 +270,7 @@ def m_tren():
     return teks + ("; " + "; ".join(catatan) if catatan else "")
 
 
-@job("harian", "📊", "Laporan & Perawatan Harian", "Laporan harian ke Telegram, cadangan data, bersih-bersih riwayat lama", "mesin", at_hour=21)
+@job("harian", "📊", "Laporan & Perawatan Harian", "Laporan harian ke Telegram, cadangan data, bersih-bersih riwayat lama", "mesin", at_hour=lambda: settings.get("jam_laporan"))
 def m_harian():
     hasil = [_cadangan(), _bersih()]
     since = int(time.time()) - 86400
@@ -270,7 +280,7 @@ def m_harian():
     tren = db.q("SELECT COUNT(*) n FROM posts WHERE status='ok' AND berita_url LIKE 'threads:%' AND created_at > ?", (since,), one=True)["n"]
     bug = [w for w in status_list("pekerja") if w["ok"] is False]
     per_akun = "\n".join(f"• {a['nama']}: {db.count_posts_today(a['id'])} post" for a in db.list_accounts())
-    worker.notify(f"📊 Laporan 24 jam terakhir\n\n✅ Berhasil: {cnt('ok')} (🔥 tren: {tren})\n❌ Gagal: {cnt('gagal')}\n"
+    worker.notify_cat("harian", f"📊 Laporan 24 jam terakhir\n\n✅ Berhasil: {cnt('ok')} (🔥 tren: {tren})\n❌ Gagal: {cnt('gagal')}\n"
                   f"🛡️ Dilewati penyaring: {cnt('skip')}\n🛒 Komentar affiliate: {kom}\n"
                   f"🐞 Pekerja menemukan masalah: {len(bug)}" + ("".join(f"\n   • {w['nama']}" for w in bug)) +
                   f"\n\n{per_akun or 'Belum ada akun.'}\n\n" + "\n".join(hasil))
@@ -565,7 +575,7 @@ def konteks_laporan():
         L.append("- password dashboard masih bawaan / terlalu pendek")
     if not os.environ.get("SECRET_KEY"):
         L.append("- SECRET_KEY belum diisi")
-    L.append(f"- batas {config.MAX_POST_PER_HARI} post/akun/hari, tren {config.TREN_PER_HARI}/akun/hari")
+    L.append("- pengaturan web panel: " + ", ".join(f"{n}={settings.get(n)}" for n in settings.SPEC))
     errs = db.ERRORS[-15:]
     L += ["", f"CATATAN ERROR TERAKHIR ({len(errs)}):"] + ([f"- {_fmt(t)} [{s}] {m}" for t, s, m in errs] or ["- tidak ada"])
     return "\n".join(L)

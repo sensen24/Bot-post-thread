@@ -130,6 +130,16 @@ def update_account(acc_id, **fields):
     run(f"UPDATE accounts SET {sets} WHERE id=?", (*fields.values(), acc_id))
 
 
+def set_interval(acc_id, menit):
+    """Ubah jarak posting. Kalau jadi lebih cepat, jadwal posting berikutnya ikut dimajukan."""
+    menit = max(10, int(menit))
+    acc = get_account(acc_id)
+    if not acc:
+        return
+    nxt = min(acc["next_post_at"] or 0, int(time.time()) + menit * 60) if acc["next_post_at"] else int(time.time()) + 60
+    update_account(acc_id, interval_menit=menit, next_post_at=nxt)
+
+
 def delete_account(acc_id):
     run("DELETE FROM accounts WHERE id=?", (acc_id,))
     run("DELETE FROM links WHERE account_id=?", (acc_id,))

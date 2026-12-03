@@ -6,10 +6,12 @@ import os
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import ai
 import config
 import db
 import news
 import threads_api
+import settings
 import worker
 import workers
 
@@ -96,6 +98,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, json.loads(db.get_setting("laporan_claude", "{}")))
             except ValueError:
                 return self._send(200, {})
+        if p == "/api/settings":
+            return self._send(200, {"settings": settings.all_settings(), "server_since": int(db.START_TIME),
+                                    "dashboard_url": config.DASHBOARD_URL, "website_url": config.WEBSITE_URL,
+                                    "ai_keys": {k: ai.available(k) for k in ai.PROVIDERS}})
         if p == "/api/workers":
             return self._send(200, workers.status_list())
         if p.startswith("/api/news/"):
@@ -140,6 +146,15 @@ class Handler(BaseHTTPRequestHandler):
             )
             return self._send(200, {"ok": True, "id": acc_id, "username": me.get("username")})
 
+        if p == "/api/accounts/bulk":
+            ids = [a["id"] for a in db.list_accounts()]
+            for i in ids:
+                if "interval_menit" in b:
+                    db.set_interval(i, _int(b["interval_menit"], 120))
+                f = {k: _int(b[k], 0) for k in ("jam_mulai", "jam_selesai", "aktif", "ikut_tren", "reply_affiliate") if k in b}
+                if f:
+                    db.update_account(i, **f)
+            return self._send(200, {"ok": True, "count": len(ids)})
         if p.startswith("/api/accounts/"):
             seg = p.split("/")  # ['', 'api', 'accounts', id, (aksi)]
             acc_id = _int(seg[3], 0)
@@ -166,7 +181,7 @@ class Handler(BaseHTTPRequestHandler):
                 if k in fields:
                     fields[k] = _int(fields[k], 0)
             if "interval_menit" in fields:
-                fields["interval_menit"] = max(10, fields["interval_menit"])
+                db.set_interval(acc_id, fields.pop("interval_menit"))
             db.update_account(acc_id, **fields)
             return self._send(200, {"ok": True})
 
@@ -189,6 +204,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(404, {"error": "pekerja tidak ada"})
             started = workers.run(key, manual=True)
             return self._send(200, {"ok": True, "msg": "Mulai bekerja" if started else "Sedang bekerja"})
+        if p == "/api/settings":
+            ubah = settings.set_many(b)
+            return self._send(200, {"ok": True, "changed": ubah})
         if p == "/api/pause":
             db.set_setting("paused", 1 if b.get("paused") else 0)
             return self._send(200, {"ok": True})

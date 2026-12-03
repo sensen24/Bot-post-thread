@@ -22,6 +22,7 @@ import urllib.error
 import urllib.request
 
 import db
+import settings
 
 PROVIDERS = {
     "gemini": {"nama": "Gemini", "key": "GEMINI_API_KEY", "model": os.environ.get("MODEL_GEMINI", "gemini-3.5-flash-lite")},
@@ -114,8 +115,14 @@ def _record(task, ok, msg):
     db.set_setting("w_ai_" + task, json.dumps({"last": int(time.time()), "ok": ok, "msg": msg[:300]}))
 
 
+SAKLAR = {"penyaring": "ai_penyaring", "caption": "ai_caption", "tren": "ai_caption",
+          "pencocok": "ai_pencocok", "komentar": "ai_komentar"}
+
+
 def ask(task, system, user, max_tokens=300):
-    """Tanya AI untuk tugas ini. Return (jawaban, nama_ai) atau (None, None) kalau semua gagal."""
+    """Tanya AI untuk tugas ini. Return (jawaban, nama_ai) atau (None, None) kalau semua gagal / dimatikan."""
+    if task in SAKLAR and not settings.get(SAKLAR[task]):
+        return None, None  # dimatikan dari web panel -> mode biasa
     errors = []
     for p in chain(task):
         try:

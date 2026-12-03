@@ -10,6 +10,7 @@ from datetime import datetime
 import config
 import db
 import news
+import settings
 import worker
 import workers
 
@@ -17,7 +18,7 @@ API = f"https://api.telegram.org/bot{config.TELEGRAM_TOKEN}"
 
 # ---------- tombol menu utama (selalu tampil di bawah) ----------
 B_STATUS, B_POST, B_NEWS, B_LOG = "📊 Status", "🚀 Posting Sekarang", "📰 Intip Berita", "📜 Riwayat"
-B_LINK, B_AKUN, B_PAUSE, B_RESUME, B_HELP = "🛒 Link Affiliate", "⚙️ Akun On/Off", "⏸ Jeda Semua", "▶️ Lanjutkan", "❓ Bantuan"
+B_LINK, B_AKUN, B_PAUSE, B_RESUME, B_HELP = "🛒 Link Affiliate", "⚙️ Pengaturan", "⏸ Jeda Semua", "▶️ Lanjutkan", "❓ Bantuan"
 B_WORKERS = "👷 Pekerja"
 B_REPORT = "📋 Laporan Claude"
 
@@ -42,7 +43,7 @@ Tekan tombol di bawah layar:
 {B_NEWS} – lihat berita yang akan diposting
 {B_LOG} – 10 posting terakhir
 {B_LINK} – tambah / hapus link affiliate
-{B_AKUN} – nyalakan / matikan akun
+{B_AKUN} – jarak posting, jam aktif, on/off akun, tren & komentar
 {B_WORKERS} – 10 pekerja pemantau bug & mesin otomatis
 {B_REPORT} – buat laporan kondisi bot untuk ditempel ke Claude
 {B_PAUSE} / {B_RESUME} – hentikan / lanjutkan semua posting
@@ -59,7 +60,7 @@ COMMANDS = [
     ("berita", "📰 Intip berita berikutnya"),
     ("log", "📜 Riwayat posting"),
     ("links", "🛒 Link affiliate"),
-    ("akun", "⚙️ Nyalakan / matikan akun"),
+    ("pengaturan", "⚙️ Jarak posting, jam aktif & on/off akun"),
     ("pekerja", "👷 10 pekerja pemantau bug"),
     ("laporan", "📋 Laporan untuk Claude"),
     ("jeda", "⏸ Jeda semua posting"),
@@ -161,6 +162,56 @@ def _welcome(chat_id):
     send(chat_id, teks)  # kirim keyboard utama
     if config.DASHBOARD_URL:
         send(chat_id, "📱 Atur akun, jadwal & link lebih lengkap di dashboard:", _app_button())
+
+
+INTERVAL_PILIHAN = [(15, "15m"), (30, "30m"), (60, "1j"), (90, "1,5j"), (120, "2j"), (180, "3j"),
+                    (240, "4j"), (360, "6j"), (480, "8j"), (720, "12j"), (1440, "24j")]
+JAM_PILIHAN = [("6-23", "06–23"), ("7-22", "07–22"), ("8-21", "08–21"), ("0-0", "24 jam"), ("18-2", "18–02")]
+
+
+def _durasi(menit):
+    return f"{menit} menit" if menit < 60 else (f"{menit / 60:g} jam".replace(".", ","))
+
+
+def _cfg_view(target):
+    """Panel pengaturan satu akun (target = id) atau semua akun (target = 'all')."""
+    if target == "all":
+        akun = db.list_accounts()
+        ref = akun[0] if akun else None
+        judul = f"🌐 Semua akun ({len(akun)})"
+        info = "Pilihan di bawah akan diterapkan ke SEMUA akun sekaligus."
+    else:
+        ref = db.get_account(int(target))
+        if not ref:
+            return "Akun tidak ditemukan.", {"inline_keyboard": []}
+        judul = f"👤 {ref['nama']} (@{ref['username']})"
+        per_hari = (24 if ref["jam_mulai"] == ref["jam_selesai"] else (ref["jam_selesai"] - ref["jam_mulai"]) % 24) * 60 // max(10, ref["interval_menit"])
+        info = (f"{'🟢 Aktif' if ref['aktif'] else '⚪ Mati'}\n"
+                f"⏰ Posting tiap: {_durasi(ref['interval_menit'])} (±{min(per_hari, settings.get('max_post_per_hari'))} post/hari)\n"
+                f"🕘 Jam aktif: {'24 jam' if ref['jam_mulai'] == ref['jam_selesai'] else f'{ref['jam_mulai']:02d}–{ref['jam_selesai']:02d}'} WIB\n"
+                f"⏭ Posting berikutnya: {_fmt_time(ref['next_post_at'])}\n"
+                f"🔥 Ikut tren: {'ON' if ref.get('ikut_tren', 1) else 'OFF'} · 🛒 Komentar affiliate: {'ON' if ref['reply_affiliate'] else 'OFF'}")
+    cur = ref["interval_menit"] if ref and target != "all" else None
+    curjam = f"{ref['jam_mulai']}-{ref['jam_selesai']}" if ref and target != "all" else None
+    tick = lambda on, t: ("✅ " if on else "") + t
+    kb = [[{"text": "⏰ POSTING SETIAP", "callback_data": "noop"}]]
+    row = []
+    for m, t in INTERVAL_PILIHAN:
+        row.append({"text": tick(cur == m, t), "callback_data": f"set:{target}:int:{m}"})
+        if len(row) == 4:
+            kb.append(row)
+            row = []
+    if row:
+        kb.append(row)
+    kb.append([{"text": "🕘 JAM AKTIF (WIB)", "callback_data": "noop"}])
+    kb.append([{"text": tick(curjam == v, t), "callback_data": f"set:{target}:jam:{v}"} for v, t in JAM_PILIHAN[:3]])
+    kb.append([{"text": tick(curjam == v, t), "callback_data": f"set:{target}:jam:{v}"} for v, t in JAM_PILIHAN[3:]])
+    if target != "all":
+        kb.append([{"text": ("⚪ Matikan akun" if ref["aktif"] else "🟢 Nyalakan akun"), "callback_data": f"set:{target}:aktif:{0 if ref['aktif'] else 1}"}])
+        kb.append([{"text": f"🔥 Tren: {'ON' if ref.get('ikut_tren', 1) else 'OFF'}", "callback_data": f"set:{target}:tren:{0 if ref.get('ikut_tren', 1) else 1}"},
+                   {"text": f"🛒 Komentar: {'ON' if ref['reply_affiliate'] else 'OFF'}", "callback_data": f"set:{target}:kom:{0 if ref['reply_affiliate'] else 1}"}])
+    kb.append([{"text": "⬅️ Pilih akun lain", "callback_data": "cfglist"}, {"text": "❌ Tutup", "callback_data": "close"}])
+    return f"⚙️ Pengaturan\n{judul}\n\n{info}", {"inline_keyboard": kb}
 
 
 def _status_text():
@@ -297,8 +348,10 @@ def handle_text(chat_id, text):
         return send(chat_id, LAPORAN_INFO, {"inline_keyboard": [
             [{"text": "📋 Buat laporan sekarang", "callback_data": "laporan"}],
             [{"text": "❌ Tutup", "callback_data": "close"}]]})
-    if text == B_AKUN or cmd == "/akun":
-        return send(chat_id, "⚙️ Tekan akun untuk menyalakan 🟢 / mematikan ⚪:", _akun_buttons("toggle", show_status=True))
+    if text == B_AKUN or cmd in ("/akun", "/pengaturan"):
+        if not db.list_accounts():
+            return send(chat_id, "📭 Belum ada akun. Tambahkan lewat dashboard (/app).")
+        return send(chat_id, "⚙️ *Pengaturan*\nPilih akun yang mau diatur:", _akun_buttons("cfg", add_all=True, show_status=True))
     if text == B_PAUSE or cmd in ("/pause", "/jeda"):
         db.set_setting("paused", 1)
         return send(chat_id, "⏸ Semua posting *dijeda*.\nTekan ▶️ Lanjutkan untuk mulai lagi.")
@@ -336,6 +389,34 @@ def handle_callback(cq):
         edit(chat_id, msg_id, f"📰 Berita untuk {acc['nama']}:\n\n{body}",
              {"inline_keyboard": [[{"text": "🚀 Posting sekarang", "callback_data": f"post:{acc['id']}"}],
                                   [{"text": "❌ Tutup", "callback_data": "close"}]]})
+    elif action == "noop":
+        pass
+    elif action == "cfglist":
+        edit(chat_id, msg_id, "⚙️ Pengaturan\nPilih akun yang mau diatur:", _akun_buttons("cfg", add_all=True, show_status=True))
+    elif action == "cfg":
+        t, kb = _cfg_view(val)
+        edit(chat_id, msg_id, t, kb)
+    elif action == "set":
+        target, field, v = val.split(":", 2)
+        ids = [a["id"] for a in db.list_accounts()] if target == "all" else [int(target)]
+        for i in ids:
+            if field == "int":
+                db.set_interval(i, int(v))
+            elif field == "jam":
+                m, sel = (int(x) for x in v.split("-"))
+                db.update_account(i, jam_mulai=m, jam_selesai=sel)
+            elif field == "aktif":
+                db.update_account(i, aktif=int(v))
+            elif field == "tren":
+                db.update_account(i, ikut_tren=int(v))
+            elif field == "kom":
+                db.update_account(i, reply_affiliate=int(v))
+        label = {"int": f"⏰ Posting tiap {_durasi(int(v))}" if field == "int" else "", "jam": "🕘 Jam aktif diubah",
+                 "aktif": "🟢 Akun dinyalakan" if v == "1" else "⚪ Akun dimatikan",
+                 "tren": "🔥 Tren " + ("ON" if v == "1" else "OFF"), "kom": "🛒 Komentar " + ("ON" if v == "1" else "OFF")}[field]
+        toast = label + (f" ({len(ids)} akun)" if target == "all" else "")
+        t, kb = _cfg_view(target)
+        edit(chat_id, msg_id, t, kb)
     elif action == "toggle":
         acc = db.get_account(int(val))
         db.update_account(acc["id"], aktif=0 if acc["aktif"] else 1)
