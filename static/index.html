@@ -3,193 +3,488 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b0b0f">
+<meta name="theme-color" content="#0b0b14">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="AutoPost">
 <link rel="manifest" href="/manifest.json">
 <link rel="icon" href="/icon.svg">
 <link rel="apple-touch-icon" href="/icon.svg">
-<title>Threads AutoPost</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<title>AutoPost Bot</title>
 <style>
-  :root{--bg:#0b0b0f;--card:#16161d;--line:#26262f;--text:#f2f2f5;--mute:#8b8b98;--acc:#7c5cff;--ok:#2ecc71;--bad:#ff5c6c}
-  *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding-bottom:80px}
-  header{position:sticky;top:0;z-index:5;background:rgba(11,11,15,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:14px 16px;display:flex;align-items:center;justify-content:space-between}
-  h1{font-size:17px;margin:0} h1 span{color:var(--acc)}
-  main{max-width:720px;margin:auto;padding:14px}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
-  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-  .between{justify-content:space-between}
-  .mute{color:var(--mute);font-size:13px}
-  input,select{width:100%;background:#0f0f15;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:11px;font:inherit;margin:4px 0 10px}
-  label{font-size:13px;color:var(--mute)}
-  button{background:var(--acc);color:#fff;border:0;border-radius:10px;padding:10px 14px;font:inherit;font-weight:600;cursor:pointer}
-  button.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
-  button.danger{background:transparent;border:1px solid var(--bad);color:var(--bad)}
-  button.sm{padding:6px 10px;font-size:13px}
-  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-  .badge{font-size:12px;padding:2px 8px;border-radius:99px;background:#22222c;color:var(--mute)}
-  .on{color:var(--ok)} .off{color:var(--mute)} .err{color:var(--bad)}
-  nav{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom)}
-  nav button{flex:1;background:none;border-radius:0;color:var(--mute);padding:14px 0;font-weight:500}
-  nav button.active{color:var(--acc)}
-  .hide{display:none!important}
-  #toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#2a2a36;padding:10px 16px;border-radius:10px;opacity:0;transition:.3s;pointer-events:none;max-width:90%}
-  #toast.show{opacity:1}
-  details summary{cursor:pointer;color:var(--acc);font-weight:600;margin-bottom:8px}
+:root{--bg:#0b0b14;--bg2:#11111c;--card:#161622;--card2:#1c1c2b;--line:rgba(255,255,255,.07);--text:#f3f3f8;--mute:#8d8da3;
+--a1:#6d4dff;--a2:#ff5ca8;--ok:#2de2a6;--warn:#ffc04d;--bad:#ff5c6c;--grad:linear-gradient(135deg,#6d4dff,#a24dff 55%,#ff5ca8)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 "Plus Jakarta Sans",system-ui,sans-serif}
+body{padding:env(safe-area-inset-top) 0 calc(86px + env(safe-area-inset-bottom))}
+button,input,select{font:inherit;color:inherit}
+.hide{display:none!important}
+.wrap{max-width:640px;margin:auto;padding:0 16px}
+
+/* top bar */
+.top{position:sticky;top:0;z-index:20;background:rgba(11,11,20,.85);backdrop-filter:blur(16px);border-bottom:1px solid var(--line)}
+.top .wrap{display:flex;align-items:center;justify-content:space-between;height:60px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:17px}
+.brand img{width:32px;height:32px;border-radius:9px}
+.brand span{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.icon-btn{width:40px;height:40px;border-radius:12px;border:1px solid var(--line);background:var(--card);display:grid;place-items:center;font-size:18px;cursor:pointer}
+.icon-btn.spin{animation:spin .8s linear}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+h2{font-size:22px;margin:22px 0 4px;font-weight:800}
+.sub{color:var(--mute);font-size:14px;margin:0 0 16px}
+.label{font-size:12px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.06em;margin:24px 0 10px}
+
+/* hero status */
+.hero{position:relative;overflow:hidden;border-radius:24px;padding:20px;background:var(--grad);margin-top:16px;box-shadow:0 16px 40px rgba(109,77,255,.35)}
+.hero::after{content:"";position:absolute;right:-40px;top:-40px;width:180px;height:180px;border-radius:50%;background:rgba(255,255,255,.12)}
+.hero .st{display:inline-flex;align-items:center;gap:8px;background:rgba(0,0,0,.2);padding:6px 12px;border-radius:99px;font-size:13px;font-weight:700}
+.hero .st i{width:8px;height:8px;border-radius:50%;background:#fff;animation:pulse 1.6s infinite}
+.hero.paused{background:linear-gradient(135deg,#3a3a4f,#26263a);box-shadow:none}
+.hero.paused .st i{animation:none;background:var(--warn)}
+@keyframes pulse{50%{opacity:.3}}
+.hero h3{font-size:30px;margin:14px 0 2px;font-weight:800;position:relative;z-index:1}
+.hero p{margin:0;opacity:.85;font-size:14px;position:relative;z-index:1}
+.hero .row{display:flex;gap:8px;margin-top:16px;position:relative;z-index:1}
+.hero button{flex:1;border:0;border-radius:14px;padding:12px;font-weight:700;cursor:pointer;background:rgba(255,255,255,.95);color:#2a1b6b}
+.hero button.alt{background:rgba(0,0,0,.22);color:#fff}
+
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px}
+.stat b{display:block;font-size:24px;font-weight:800}
+.stat span{font-size:12px;color:var(--mute)}
+
+/* cards & lists */
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px;margin-bottom:12px}
+.acc-top{display:flex;align-items:center;gap:12px}
+.av{flex:none;width:46px;height:46px;border-radius:14px;background:var(--grad);display:grid;place-items:center;font-weight:800;font-size:18px}
+.acc-top .nm{flex:1;min-width:0}
+.acc-top .nm b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acc-top .nm small{color:var(--mute)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+.chip{font-size:12px;padding:5px 10px;border-radius:99px;background:var(--card2);color:var(--mute);border:1px solid var(--line)}
+.actions{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.act{border:1px solid var(--line);background:var(--card2);border-radius:14px;padding:10px 4px;font-size:11px;font-weight:600;color:var(--mute);display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer}
+.act em{font-style:normal;font-size:20px}
+.act.primary{background:rgba(109,77,255,.18);border-color:rgba(109,77,255,.45);color:#fff}
+
+/* toggle switch */
+.sw{position:relative;width:50px;height:30px;flex:none}
+.sw input{opacity:0;width:0;height:0}
+.sw span{position:absolute;inset:0;border-radius:99px;background:#33334a;transition:.25s;cursor:pointer}
+.sw span::before{content:"";position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:.25s}
+.sw input:checked+span{background:var(--ok)}
+.sw input:checked+span::before{transform:translateX(20px)}
+
+.empty{text-align:center;padding:36px 20px;border:1px dashed rgba(255,255,255,.14);border-radius:22px;color:var(--mute)}
+.empty .big{font-size:44px}
+.empty b{display:block;color:var(--text);font-size:17px;margin:8px 0 4px}
+
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;border:0;border-radius:16px;padding:15px;font-weight:700;font-size:15px;cursor:pointer;background:var(--grad);color:#fff;box-shadow:0 10px 26px rgba(109,77,255,.3)}
+.btn.ghost{background:var(--card2);box-shadow:none;border:1px solid var(--line)}
+.btn.danger{background:transparent;border:1px solid rgba(255,92,108,.5);color:var(--bad);box-shadow:none}
+.btn:disabled{opacity:.5}
+
+.list-item{display:flex;align-items:center;gap:12px;padding:14px 0;border-bottom:1px solid var(--line)}
+.list-item:last-child{border:0}
+.li-ic{flex:none;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;font-size:18px;background:var(--card2)}
+.li-body{flex:1;min-width:0}
+.li-body b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.li-body small{color:var(--mute);font-size:12px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.li-del{border:0;background:none;font-size:18px;cursor:pointer;padding:8px}
+.err{color:var(--bad);font-size:12px}
+
+/* bottom nav */
+.nav{position:fixed;left:0;right:0;bottom:0;z-index:30;background:rgba(17,17,28,.92);backdrop-filter:blur(16px);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+.nav .wrap{display:grid;grid-template-columns:repeat(4,1fr);height:68px;padding:0 6px}
+.nav button{border:0;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--mute);font-size:11px;font-weight:600;cursor:pointer}
+.nav button em{font-style:normal;font-size:21px;filter:grayscale(1);opacity:.7;transition:.2s}
+.nav button.on{color:#fff}
+.nav button.on em{filter:none;opacity:1;transform:translateY(-2px)}
+
+/* sheet */
+.overlay{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.6);opacity:0;pointer-events:none;transition:.25s}
+.overlay.on{opacity:1;pointer-events:auto}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:50;max-height:92vh;overflow:auto;background:var(--bg2);border-radius:26px 26px 0 0;border-top:1px solid var(--line);padding:10px 18px calc(24px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .32s cubic-bezier(.2,.8,.2,1)}
+.sheet.on{transform:none}
+.sheet .grab{width:44px;height:5px;border-radius:5px;background:#3a3a50;margin:4px auto 14px}
+.sheet h3{margin:0 0 4px;font-size:20px}
+.field{margin-top:14px}
+.field label{display:block;font-size:13px;font-weight:600;color:var(--mute);margin-bottom:6px}
+.field input,.field select{width:100%;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;font-size:16px;outline:none}
+.field input:focus,.field select:focus{border-color:var(--a1)}
+.field .hint{font-size:12px;color:var(--mute);margin-top:6px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.presets{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.presets button{border:1px solid var(--line);background:var(--card);border-radius:99px;padding:7px 12px;font-size:13px;cursor:pointer}
+.presets button.on{background:rgba(109,77,255,.2);border-color:var(--a1)}
+
+.steps{counter-reset:s;margin:14px 0;padding:0;list-style:none}
+.steps li{position:relative;padding:0 0 14px 42px;font-size:14px;color:#cfcfe0}
+.steps li::before{counter-increment:s;content:counter(s);position:absolute;left:0;top:-2px;width:28px;height:28px;border-radius:9px;background:var(--grad);display:grid;place-items:center;font-weight:800;font-size:13px;color:#fff}
+.steps li b{color:#fff}
+.steps a{color:#b9a8ff}
+details.guide{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin-top:14px}
+details.guide summary{cursor:pointer;font-weight:700;font-size:14px;list-style:none}
+details.guide summary::after{content:" ▾";color:var(--mute)}
+
+/* login */
+.login{min-height:85vh;display:grid;place-items:center;text-align:center}
+.login img{width:84px;height:84px;border-radius:24px;box-shadow:0 18px 50px rgba(109,77,255,.45);animation:float 4s ease-in-out infinite}
+@keyframes float{50%{transform:translateY(-8px)}}
+.login h1{font-size:26px;margin:18px 0 4px}
+.login form{width:100%;max-width:340px;margin:22px auto 0;display:grid;gap:12px}
+.login input{width:100%;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:15px;font-size:16px;text-align:center;outline:none}
+
+#toast{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translate(-50%,-30px);z-index:60;background:#232336;border:1px solid var(--line);padding:12px 18px;border-radius:14px;font-weight:600;font-size:14px;opacity:0;transition:.3s;pointer-events:none;max-width:90%;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+.page{animation:fadeIn .3s ease}
+@keyframes fadeIn{from{opacity:0;transform:translateY(8px)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
-<header>
-  <h1>Threads <span>AutoPost</span></h1>
-  <button id="pauseBtn" class="ghost sm hide" onclick="togglePause()"></button>
-</header>
 
-<main>
-  <section id="login" class="card hide">
-    <h3 style="margin-top:0">Masuk</h3>
-    <input id="pw" type="password" placeholder="Password admin" onkeydown="if(event.key==='Enter')login()">
-    <button onclick="login()" style="width:100%">Masuk</button>
-  </section>
+<!-- LOGIN -->
+<div id="loginView" class="wrap login hide">
+  <div>
+    <img src="/icon.svg" alt="AutoPost Bot">
+    <h1>AutoPost Bot</h1>
+    <p class="sub">Masuk untuk mengatur bot kamu</p>
+    <form id="loginForm">
+      <input id="pw" type="password" placeholder="Password admin" autocomplete="current-password">
+      <button class="btn" type="submit">Masuk</button>
+    </form>
+  </div>
+</div>
 
-  <section id="tab-akun" class="hide">
-    <div class="card">
-      <details>
-        <summary>+ Tambah akun Threads</summary>
-        <label>Nama (bebas)</label><input id="a_nama" placeholder="Akun Gadget">
-        <label>Access token Threads</label><input id="a_token" placeholder="THAA...">
-        <label>Topik berita (kosong = berita terkini umum, atau isi link RSS)</label>
-        <input id="a_keyword" placeholder="contoh: teknologi smartphone">
-        <div class="grid2">
-          <div><label>Posting tiap (menit)</label><input id="a_interval" type="number" value="120" min="10"></div>
-          <div><label>Jam aktif (WIB)</label>
-            <div class="row" style="flex-wrap:nowrap"><input id="a_mulai" type="number" value="6" min="0" max="23"> – <input id="a_selesai" type="number" value="23" min="0" max="23"></div></div>
-        </div>
-        <button onclick="addAccount()" style="width:100%">Simpan akun</button>
-      </details>
-    </div>
-    <div id="accList"></div>
-  </section>
+<!-- APP -->
+<div id="appView" class="hide">
+  <div class="top"><div class="wrap">
+    <div class="brand"><img src="/icon.svg" alt="">AutoPost <span>Bot</span></div>
+    <button class="icon-btn" id="refreshBtn" aria-label="Muat ulang">⟳</button>
+  </div></div>
 
-  <section id="tab-link" class="hide">
-    <div class="card">
-      <h3 style="margin-top:0">Tambah link affiliate</h3>
-      <label>Nama produk</label><input id="l_nama" placeholder="Earbuds TWS Bass">
-      <label>Link affiliate</label><input id="l_url" placeholder="https://s.shopee.co.id/...">
-      <label>Dipakai di akun</label><select id="l_acc"></select>
-      <button onclick="addLink()" style="width:100%">Tambah</button>
-      <p class="mute">Link dipasang di kolom komentar setelah berita terposting. Yang paling jarang dipakai akan dipilih lebih dulu.</p>
-    </div>
-    <div id="linkList"></div>
-  </section>
+  <main class="wrap">
+    <!-- BERANDA -->
+    <section id="p-home" class="page"></section>
+    <!-- AKUN -->
+    <section id="p-akun" class="page hide">
+      <h2>Akun Threads</h2><p class="sub">Atur topik, jadwal, dan status tiap akun.</p>
+      <button class="btn" data-open="add">➕ Tambah akun Threads</button>
+      <div id="accList" style="margin-top:14px"></div>
+    </section>
+    <!-- AFFILIATE -->
+    <section id="p-link" class="page hide">
+      <h2>Link Affiliate</h2><p class="sub">Dipasang otomatis di kolom komentar. Yang paling jarang dipakai dipilih lebih dulu.</p>
+      <button class="btn" data-open="link">➕ Tambah link affiliate</button>
+      <div id="linkList" class="card" style="margin-top:14px"></div>
+    </section>
+    <!-- RIWAYAT -->
+    <section id="p-log" class="page hide">
+      <h2>Riwayat</h2><p class="sub">30 posting terakhir dari semua akun.</p>
+      <div id="logList" class="card"></div>
+    </section>
+  </main>
 
-  <section id="tab-log" class="hide"><div id="logList"></div></section>
-</main>
+  <nav class="nav"><div class="wrap">
+    <button data-tab="home" class="on"><em>🏠</em>Beranda</button>
+    <button data-tab="akun"><em>👤</em>Akun</button>
+    <button data-tab="link"><em>🛒</em>Affiliate</button>
+    <button data-tab="log"><em>📜</em>Riwayat</button>
+  </div></nav>
+</div>
 
-<nav id="nav" class="hide">
-  <button data-tab="akun" class="active" onclick="showTab('akun')">👤 Akun</button>
-  <button data-tab="link" onclick="showTab('link')">🛒 Affiliate</button>
-  <button data-tab="log" onclick="showTab('log')">📜 Riwayat</button>
-</nav>
+<!-- SHEETS -->
+<div class="overlay" id="overlay"></div>
+
+<div class="sheet" id="sh-add">
+  <div class="grab"></div>
+  <h3>Tambah akun Threads</h3>
+  <p class="sub">Tempel token akun, pilih topik, selesai.</p>
+  <details class="guide">
+    <summary>📘 Cara mendapatkan token</summary>
+    <ol class="steps">
+      <li>Buka <a href="https://developers.facebook.com/apps" target="_blank" rel="noopener">developers.facebook.com</a> → <b>Create App</b> → pilih <b>Access the Threads API</b>.</li>
+      <li>Di <b>Use cases → Customize</b>, aktifkan izin <b>threads_basic</b>, <b>threads_content_publish</b>, <b>threads_manage_replies</b>.</li>
+      <li>Di <b>App roles → Roles</b>, tambahkan akun sebagai <b>Threads Tester</b>, lalu terima undangannya di aplikasi Threads (Pengaturan → Akun → Situs web &amp; izin).</li>
+      <li>Kembali ke <b>Use cases → Settings → User Token Generator</b>, tekan <b>Generate</b>, salin token (diawali <b>THAA</b>).</li>
+    </ol>
+  </details>
+  <div class="field"><label>Access token</label><input id="f_token" placeholder="THAA..." autocomplete="off"></div>
+  <div class="field"><label>Nama akun (bebas)</label><input id="f_nama" placeholder="contoh: Akun Gadget"></div>
+  <div class="field"><label>Topik berita</label><input id="f_kw" placeholder="kosong = berita terkini umum">
+    <div class="presets" data-target="f_kw"></div></div>
+  <div class="grid2">
+    <div class="field"><label>Posting tiap</label><select id="f_int"></select></div>
+    <div class="field"><label>Jam aktif (WIB)</label><select id="f_jam"></select></div>
+  </div>
+  <div style="display:grid;gap:10px;margin-top:20px">
+    <button class="btn" id="saveAdd">Sambungkan akun</button>
+    <button class="btn ghost" data-close>Batal</button>
+  </div>
+</div>
+
+<div class="sheet" id="sh-edit">
+  <div class="grab"></div>
+  <h3 id="e_title">Ubah akun</h3>
+  <p class="sub">Perubahan langsung berlaku untuk jadwal berikutnya.</p>
+  <div class="field"><label>Nama akun</label><input id="e_nama"></div>
+  <div class="field"><label>Topik berita</label><input id="e_kw" placeholder="kosong = berita terkini umum">
+    <div class="presets" data-target="e_kw"></div></div>
+  <div class="grid2">
+    <div class="field"><label>Posting tiap</label><select id="e_int"></select></div>
+    <div class="field"><label>Jam aktif (WIB)</label><select id="e_jam"></select></div>
+  </div>
+  <div class="field"><label>Ganti token (opsional)</label><input id="e_token" placeholder="kosongkan jika tidak diganti" autocomplete="off"></div>
+  <div style="display:grid;gap:10px;margin-top:20px">
+    <button class="btn" id="saveEdit">Simpan perubahan</button>
+    <button class="btn danger" id="delAcc">Hapus akun dari bot</button>
+  </div>
+</div>
+
+<div class="sheet" id="sh-link">
+  <div class="grab"></div>
+  <h3>Tambah link affiliate</h3>
+  <p class="sub">Contoh: link produk Shopee, TikTok Shop, Tokopedia.</p>
+  <div class="field"><label>Nama produk</label><input id="l_nama" placeholder="Earbuds TWS Bass"></div>
+  <div class="field"><label>Link affiliate</label><input id="l_url" type="url" placeholder="https://s.shopee.co.id/..."></div>
+  <div class="field"><label>Dipakai di akun</label><select id="l_acc"></select></div>
+  <div style="display:grid;gap:10px;margin-top:20px">
+    <button class="btn" id="saveLink">Simpan link</button>
+    <button class="btn ghost" data-close>Batal</button>
+  </div>
+</div>
+
+<div class="sheet" id="sh-news">
+  <div class="grab"></div>
+  <h3 id="n_title">Berita berikutnya</h3>
+  <p class="sub">Berita teratas yang belum pernah diposting akan dipakai.</p>
+  <div id="n_list" class="card"></div>
+  <button class="btn ghost" data-close>Tutup</button>
+</div>
+
+<div class="sheet" id="sh-confirm">
+  <div class="grab"></div>
+  <h3 id="c_title">Yakin?</h3>
+  <p class="sub" id="c_text"></p>
+  <div style="display:grid;gap:10px;margin-top:10px">
+    <button class="btn danger" id="c_yes">Ya, lanjutkan</button>
+    <button class="btn ghost" data-close>Batal</button>
+  </div>
+</div>
+
 <div id="toast"></div>
 
 <script>
-let S = {accounts:[],links:[],posts:[],paused:false};
+{
 const $ = id => document.getElementById(id);
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const fmt = ts => ts ? new Date(ts*1000).toLocaleString('id-ID',{timeZone:'Asia/Jakarta',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : '-';
-function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),3000)}
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = ts => ts ? new Date(ts*1000).toLocaleString("id-ID",{timeZone:"Asia/Jakarta",day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"}) : "-";
+const ago = ts => { if(!ts) return "-"; const d = Math.round((ts*1000 - Date.now())/60000);
+  if (d <= 0) return "sebentar lagi"; if (d < 60) return d + " menit lagi"; return Math.round(d/60) + " jam lagi"; };
+let S = {accounts:[], links:[], posts:[], paused:false}, tab = "home", editId = null, confirmFn = null;
+
+const TOPIK = ["teknologi","gadget","otomotif","fashion","kecantikan","kuliner","olahraga","ekonomi","hiburan"];
+const INTERVAL = [[30,"30 menit"],[60,"1 jam"],[90,"1,5 jam"],[120,"2 jam"],[180,"3 jam"],[240,"4 jam"],[360,"6 jam"]];
+const JAM = [["6-23","06–23 (rekomendasi)"],["7-22","07–22"],["8-21","08–21"],["0-0","24 jam"],["18-2","18–02 (malam)"]];
+
+function toast(m){ const t = $("toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 2600); }
 
 async function api(path, body){
-  const r = await fetch(path, body!==undefined ? {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)} : {});
-  const d = await r.json().catch(()=>({}));
-  if(r.status===401 && path!=='/api/login'){ showLogin(); throw new Error('login'); }
-  if(!r.ok) throw new Error(d.error || 'Gagal');
+  const r = await fetch(path, body !== undefined ? {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)} : {});
+  const d = await r.json().catch(() => ({}));
+  if (r.status === 401 && path !== "/api/login") { showLogin(); throw new Error("Silakan login dulu"); }
+  if (!r.ok) throw new Error(d.error || "Gagal, coba lagi");
   return d;
 }
-function showLogin(){ $('login').classList.remove('hide'); $('nav').classList.add('hide'); $('pauseBtn').classList.add('hide'); document.querySelectorAll('[id^=tab-]').forEach(e=>e.classList.add('hide')); }
-async function login(){
-  try{ await api('/api/login',{password:$('pw').value}); $('login').classList.add('hide'); $('nav').classList.remove('hide'); $('pauseBtn').classList.remove('hide'); showTab('akun'); load(); }
-  catch(e){ toast(e.message) }
-}
-function showTab(t){
-  document.querySelectorAll('[id^=tab-]').forEach(e=>e.classList.toggle('hide', e.id!=='tab-'+t));
-  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active', b.dataset.tab===t));
+
+/* ---------- views ---------- */
+function showLogin(){ $("loginView").classList.remove("hide"); $("appView").classList.add("hide"); }
+function showApp(){ $("loginView").classList.add("hide"); $("appView").classList.remove("hide"); }
+function go(t){
+  tab = t;
+  ["home","akun","link","log"].forEach(x => $("p-"+x).classList.toggle("hide", x !== t));
+  document.querySelectorAll(".nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === t));
+  scrollTo({top:0, behavior:"smooth"});
 }
 
-async function load(){
-  try{ S = await api('/api/state'); }catch(e){ return; }
-  $('pauseBtn').textContent = S.paused ? '▶️ Lanjutkan' : '⏸ Jeda semua';
-  $('accList').innerHTML = S.accounts.length ? S.accounts.map(a=>`
-    <div class="card">
-      <div class="row between">
-        <div><b>${esc(a.nama)}</b> <span class="mute">@${esc(a.username)}</span></div>
-        <span class="badge ${a.aktif?'on':'off'}">${a.aktif?'● Aktif':'○ Mati'}</span>
-      </div>
-      <div class="mute" style="margin:6px 0 10px">
-        Topik: ${esc(a.keyword||'berita terkini')} · tiap ${a.interval_menit} mnt · jam ${a.jam_mulai}–${a.jam_selesai}<br>
-        Hari ini ${a.hari_ini} posting · berikutnya ${fmt(a.next_post_at)}
-      </div>
+function renderHome(){
+  const aktif = S.accounts.filter(a => a.aktif).length;
+  const hariIni = S.accounts.reduce((n,a) => n + (a.hari_ini||0), 0);
+  const next = S.accounts.filter(a => a.aktif).map(a => a.next_post_at).sort()[0];
+  const lastOk = S.posts.find(p => p.status === "ok");
+  $("p-home").innerHTML = `
+    <div class="hero ${S.paused ? "paused" : ""}">
+      <div class="st"><i></i>${S.paused ? "Dijeda" : "Bot berjalan"}</div>
+      <h3>${S.paused ? "Posting dijeda" : (aktif ? "Semua beres 👌" : "Belum ada akun")}</h3>
+      <p>${S.paused ? "Tidak ada posting sampai kamu lanjutkan." : (aktif ? "Posting berikutnya " + ago(next) + "." : "Tambahkan akun Threads untuk mulai.")}</p>
       <div class="row">
-        <button class="sm" onclick="postNow(${a.id})">🚀 Posting sekarang</button>
-        <button class="sm ghost" onclick="upd(${a.id},{aktif:${a.aktif?0:1}})">${a.aktif?'Matikan':'Nyalakan'}</button>
-        <button class="sm ghost" onclick="upd(${a.id},{reply_affiliate:${a.reply_affiliate?0:1}})">Komentar affiliate: ${a.reply_affiliate?'ON':'OFF'}</button>
-        <button class="sm ghost" onclick="preview(${a.id})">👀 Intip berita</button>
-        <button class="sm ghost" onclick="edit(${a.id})">✏️ Ubah</button>
-        <button class="sm danger" onclick="delAcc(${a.id})">Hapus</button>
+        ${aktif ? `<button data-act="postall">🚀 Posting sekarang</button>` : `<button data-open="add">➕ Tambah akun</button>`}
+        <button class="alt" data-act="pause">${S.paused ? "▶️ Lanjutkan" : "⏸ Jeda"}</button>
       </div>
-      <div id="prev${a.id}"></div>
-    </div>`).join('') : '<p class="mute">Belum ada akun. Tambahkan di atas.</p>';
-  $('l_acc').innerHTML = '<option value="">Semua akun</option>' + S.accounts.map(a=>`<option value="${a.id}">${esc(a.nama)}</option>`).join('');
-  const nameOf = id => (S.accounts.find(a=>a.id===id)||{}).nama || 'akun '+id;
-  $('linkList').innerHTML = S.links.map(l=>`
-    <div class="card row between">
-      <div style="min-width:0;flex:1"><b>${esc(l.nama)}</b><div class="mute" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(l.url)}</div>
-      <div class="mute">${l.account_id?esc(nameOf(l.account_id)):'Semua akun'} · dipakai ${l.dipakai}x</div></div>
-      <button class="sm danger" onclick="delLink(${l.id})">Hapus</button>
-    </div>`).join('') || '<p class="mute">Belum ada link.</p>';
-  $('logList').innerHTML = S.posts.map(p=>`
-    <div class="card">
-      <div class="row between"><b>${esc(p.akun||'-')}</b><span class="mute">${fmt(p.created_at)}</span></div>
-      <div>${p.status==='ok'?'✅':'❌'} ${esc(p.judul)}</div>
-      ${p.reply_id?'<div class="mute">🛒 komentar affiliate terpasang</div>':''}
-      ${p.error?`<div class="err" style="font-size:13px">${esc(p.error)}</div>`:''}
-    </div>`).join('') || '<p class="mute">Belum ada posting.</p>';
+    </div>
+    <div class="stats">
+      <div class="stat"><b>${aktif}<small style="font-size:13px;color:var(--mute)">/${S.accounts.length}</small></b><span>akun aktif</span></div>
+      <div class="stat"><b>${hariIni}</b><span>posting 24 jam</span></div>
+      <div class="stat"><b>${S.links.length}</b><span>link affiliate</span></div>
+    </div>
+    ${!S.links.length && S.accounts.length ? `<div class="card" style="margin-top:12px;border-color:rgba(255,192,77,.4)">⚠️ <b>Belum ada link affiliate.</b><br><small style="color:var(--mute)">Bot tetap posting berita, tapi kolom komentar kosong.</small><button class="btn ghost" style="margin-top:10px" data-open="link">➕ Tambah link</button></div>` : ""}
+    <div class="label">Aktivitas terakhir</div>
+    <div class="card">${S.posts.slice(0,5).map(logRow).join("") || emptyRow("📭","Belum ada posting","Posting pertama akan muncul di sini.")}</div>
+    ${lastOk ? `<p class="sub" style="text-align:center">Terakhir berhasil: ${fmt(lastOk.created_at)}</p>` : ""}`;
 }
 
-async function addAccount(){
-  try{
-    const r = await api('/api/accounts',{nama:$('a_nama').value,token:$('a_token').value,keyword:$('a_keyword').value,
-      interval_menit:$('a_interval').value,jam_mulai:$('a_mulai').value,jam_selesai:$('a_selesai').value});
-    toast('Akun @'+r.username+' tersambung ✅'); ['a_nama','a_token','a_keyword'].forEach(i=>$(i).value=''); load();
-  }catch(e){ toast(e.message) }
+function accCard(a){
+  return `<div class="card">
+    <div class="acc-top">
+      <div class="av">${esc((a.nama||"?")[0].toUpperCase())}</div>
+      <div class="nm"><b>${esc(a.nama)}</b><small>@${esc(a.username)}</small></div>
+      <label class="sw" aria-label="Aktif"><input type="checkbox" data-toggle="${a.id}" ${a.aktif ? "checked" : ""}><span></span></label>
+    </div>
+    <div class="chips">
+      <span class="chip">📰 ${esc(a.keyword || "berita terkini")}</span>
+      <span class="chip">⏰ tiap ${a.interval_menit >= 60 ? (a.interval_menit/60).toString().replace(".",",") + " jam" : a.interval_menit + " mnt"}</span>
+      <span class="chip">🕘 ${a.jam_mulai === a.jam_selesai ? "24 jam" : a.jam_mulai + "–" + a.jam_selesai}</span>
+      <span class="chip">📝 ${a.hari_ini} hari ini</span>
+      ${a.aktif ? `<span class="chip">⏭ ${ago(a.next_post_at)}</span>` : `<span class="chip">⚪ mati</span>`}
+    </div>
+    <div class="actions">
+      <button class="act primary" data-post="${a.id}"><em>🚀</em>Posting</button>
+      <button class="act" data-news="${a.id}"><em>👀</em>Berita</button>
+      <button class="act" data-reply="${a.id}"><em>${a.reply_affiliate ? "🛒" : "🚫"}</em>Komentar ${a.reply_affiliate ? "ON" : "OFF"}</button>
+      <button class="act" data-edit="${a.id}"><em>✏️</em>Ubah</button>
+    </div>
+  </div>`;
 }
-async function upd(id, f){ try{ await api('/api/accounts/'+id, f); load(); }catch(e){ toast(e.message) } }
-async function postNow(id){ try{ const r=await api('/api/accounts/'+id+'/post',{}); toast(r.msg); setTimeout(load,90000); }catch(e){ toast(e.message) } }
-async function delAcc(id){ if(confirm('Hapus akun ini dari bot?')){ await api('/api/accounts/'+id+'/delete',{}); load(); } }
-function edit(id){
-  const a = S.accounts.find(x=>x.id===id);
-  const keyword = prompt('Topik berita (kosong = berita terkini):', a.keyword); if(keyword===null) return;
-  const interval = prompt('Posting tiap berapa menit?', a.interval_menit); if(interval===null) return;
-  const jam = prompt('Jam aktif WIB (mulai-selesai):', a.jam_mulai+'-'+a.jam_selesai); if(jam===null) return;
-  const token = prompt('Token baru (kosongkan jika tidak diganti):', ''); if(token===null) return;
-  const [m,s] = jam.split('-').map(x=>parseInt(x));
-  upd(id,{keyword, interval_menit:interval, jam_mulai:m||0, jam_selesai:s||23, token});
-}
-async function preview(id){
-  $('prev'+id).innerHTML='<p class="mute">Memuat...</p>';
-  try{ const items = await api('/api/news/'+id);
-    $('prev'+id).innerHTML = '<div style="margin-top:10px">'+items.map(i=>`<div class="mute" style="margin:6px 0">• ${esc(i.title)} <i>(${esc(i.source)})</i></div>`).join('')+'</div>';
-  }catch(e){ $('prev'+id).innerHTML=`<p class="err">${esc(e.message)}</p>` }
-}
-async function addLink(){
-  try{ await api('/api/links',{nama:$('l_nama').value,url:$('l_url').value,account_id:$('l_acc').value});
-    $('l_nama').value=$('l_url').value=''; toast('Link ditambahkan'); load(); }catch(e){ toast(e.message) }
-}
-async function delLink(id){ if(confirm('Hapus link ini?')){ await api('/api/links/'+id+'/delete',{}); load(); } }
-async function togglePause(){ await api('/api/pause',{paused:!S.paused}); load(); }
+const emptyRow = (ic, t, s) => `<div class="empty" style="border:0;padding:20px"><div class="big">${ic}</div><b>${t}</b>${s}</div>`;
+const logRow = p => `<div class="list-item">
+  <div class="li-ic">${p.status === "ok" ? "✅" : "❌"}</div>
+  <div class="li-body"><b>${esc(p.judul)}</b><small>${esc(p.akun || "-")} · ${fmt(p.created_at)}${p.reply_id ? " · 🛒 komentar" : ""}</small>
+  ${p.error ? `<div class="err">${esc(p.error)}</div>` : ""}</div></div>`;
 
-if('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
-api('/api/state').then(()=>{ $('nav').classList.remove('hide'); $('pauseBtn').classList.remove('hide'); showTab('akun'); load(); }).catch(()=>{});
-setInterval(()=>{ if(!$('nav').classList.contains('hide')) load(); }, 60000);
+function render(){
+  renderHome();
+  $("accList").innerHTML = S.accounts.map(accCard).join("") ||
+    `<div class="empty"><div class="big">👤</div><b>Belum ada akun</b>Tekan tombol di atas lalu tempel token akun Threads kamu.</div>`;
+  const names = Object.fromEntries(S.accounts.map(a => [a.id, a.nama]));
+  $("linkList").innerHTML = S.links.map(l => `<div class="list-item">
+      <div class="li-ic">🛒</div>
+      <div class="li-body"><b>${esc(l.nama)}</b><small>${esc(l.url)}</small>
+      <small>${l.account_id ? "👤 " + esc(names[l.account_id] || "akun " + l.account_id) : "🌐 semua akun"} · dipakai ${l.dipakai}x</small></div>
+      <button class="li-del" data-dellink="${l.id}" aria-label="Hapus">🗑</button></div>`).join("")
+    || emptyRow("🛒","Belum ada link","Tambahkan link produk affiliate kamu.");
+  $("logList").innerHTML = S.posts.map(logRow).join("") || emptyRow("📭","Belum ada posting","Riwayat posting akan muncul di sini.");
+  $("l_acc").innerHTML = `<option value="">🌐 Semua akun</option>` + S.accounts.map(a => `<option value="${a.id}">👤 ${esc(a.nama)}</option>`).join("");
+}
+
+async function load(spin){
+  if (spin) { $("refreshBtn").classList.remove("spin"); void $("refreshBtn").offsetWidth; $("refreshBtn").classList.add("spin"); }
+  try { S = await api("/api/state"); showApp(); render(); } catch(e) {}
+}
+
+/* ---------- sheets ---------- */
+function openSheet(id){ $("overlay").classList.add("on"); $("sh-"+id).classList.add("on"); }
+function closeSheets(){ $("overlay").classList.remove("on"); document.querySelectorAll(".sheet").forEach(s => s.classList.remove("on")); }
+function confirmBox(title, text, fn){ $("c_title").textContent = title; $("c_text").textContent = text; confirmFn = fn; openSheet("confirm"); }
+
+function fillSelects(){
+  ["f_int","e_int"].forEach(id => $(id).innerHTML = INTERVAL.map(([v,t]) => `<option value="${v}">${t}</option>`).join(""));
+  ["f_jam","e_jam"].forEach(id => $(id).innerHTML = JAM.map(([v,t]) => `<option value="${v}">${t}</option>`).join(""));
+  $("f_int").value = "120";
+  document.querySelectorAll(".presets").forEach(p => p.innerHTML = TOPIK.map(t => `<button type="button" data-preset="${t}">${t}</button>`).join(""));
+}
+function jamValue(sel){ const [m,s] = sel.value.split("-").map(Number); return {jam_mulai:m, jam_selesai:s}; }
+function setJam(sel, a){
+  const v = a.jam_mulai + "-" + a.jam_selesai;
+  if (![...sel.options].some(o => o.value === v)) sel.insertAdjacentHTML("beforeend", `<option value="${v}">${a.jam_mulai}–${a.jam_selesai}</option>`);
+  sel.value = v;
+}
+function setInt(sel, v){
+  if (![...sel.options].some(o => +o.value === +v)) sel.insertAdjacentHTML("beforeend", `<option value="${v}">${v} menit</option>`);
+  sel.value = String(v);
+}
+
+async function busy(btn, fn){ btn.disabled = true; const t = btn.textContent; btn.textContent = "Memproses…";
+  try { await fn(); } catch(e) { toast("⚠️ " + e.message); } finally { btn.disabled = false; btn.textContent = t; } }
+
+/* ---------- events ---------- */
+$("loginForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  try { await api("/api/login", {password: $("pw").value}); $("pw").value = ""; await load(); go("home"); }
+  catch(err) { toast("⚠️ " + err.message); }
+});
+$("refreshBtn").addEventListener("click", () => load(true));
+$("overlay").addEventListener("click", closeSheets);
+
+document.addEventListener("click", async e => {
+  const t = e.target.closest("button, input[data-toggle]");
+  if (!t) return;
+  const d = t.dataset;
+  if (d.tab) return go(d.tab);
+  if (d.close !== undefined) return closeSheets();
+  if (d.open === "add") { closeSheets(); return openSheet("add"); }
+  if (d.open === "link") { closeSheets(); return openSheet("link"); }
+  if (d.preset) { const inp = $(t.parentElement.dataset.target); inp.value = d.preset;
+    t.parentElement.querySelectorAll("button").forEach(b => b.classList.toggle("on", b === t)); return; }
+  if (d.act === "pause") { await api("/api/pause", {paused: !S.paused}); toast(S.paused ? "▶️ Posting dilanjutkan" : "⏸ Semua posting dijeda"); return load(); }
+  if (d.act === "postall") {
+    const ids = S.accounts.filter(a => a.aktif).map(a => a.id);
+    return confirmBox("Posting sekarang?", `Bot akan memposting 1 berita untuk ${ids.length} akun aktif.`, async () => {
+      for (const id of ids) await api(`/api/accounts/${id}/post`, {});
+      toast("🚀 Sedang memposting… cek Riwayat 1–2 menit lagi"); setTimeout(load, 90000);
+    });
+  }
+  if (d.toggle) { const on = t.checked; await api("/api/accounts/" + d.toggle, {aktif: on ? 1 : 0}); toast(on ? "🟢 Akun dinyalakan" : "⚪ Akun dimatikan"); return load(); }
+  if (d.post) { await api(`/api/accounts/${d.post}/post`, {}); toast("🚀 Sedang memposting… cek Riwayat 1–2 menit lagi"); return setTimeout(load, 90000); }
+  if (d.reply) { const a = S.accounts.find(x => x.id == d.reply); await api("/api/accounts/" + a.id, {reply_affiliate: a.reply_affiliate ? 0 : 1});
+    toast(a.reply_affiliate ? "🚫 Komentar affiliate dimatikan" : "🛒 Komentar affiliate dinyalakan"); return load(); }
+  if (d.news) {
+    const a = S.accounts.find(x => x.id == d.news);
+    $("n_title").textContent = "📰 Berita untuk " + a.nama; $("n_list").innerHTML = `<p class="sub">Memuat…</p>`; openSheet("news");
+    try { const items = await api("/api/news/" + a.id);
+      $("n_list").innerHTML = items.map((x,i) => `<div class="list-item"><div class="li-ic">${i+1}</div><div class="li-body"><b style="white-space:normal">${esc(x.title)}</b><small>${esc(x.source)}</small></div></div>`).join("") || emptyRow("📭","Tidak ada berita","Coba ganti topik akun.");
+    } catch(err) { $("n_list").innerHTML = `<p class="err">${esc(err.message)}</p>`; }
+    return;
+  }
+  if (d.edit) {
+    const a = S.accounts.find(x => x.id == d.edit); editId = a.id;
+    $("e_title").textContent = "Ubah " + a.nama; $("e_nama").value = a.nama; $("e_kw").value = a.keyword || ""; $("e_token").value = "";
+    setInt($("e_int"), a.interval_menit); setJam($("e_jam"), a); return openSheet("edit");
+  }
+  if (d.dellink) { const l = S.links.find(x => x.id == d.dellink);
+    return confirmBox("Hapus link?", `"${l.nama}" tidak akan dipakai lagi di komentar.`, async () => { await api(`/api/links/${l.id}/delete`, {}); toast("🗑 Link dihapus"); load(); }); }
+});
+
+$("saveAdd").addEventListener("click", e => busy(e.currentTarget, async () => {
+  if (!$("f_token").value.trim()) throw new Error("Token belum diisi");
+  const r = await api("/api/accounts", {token: $("f_token").value.trim(), nama: $("f_nama").value, keyword: $("f_kw").value,
+    interval_menit: $("f_int").value, ...jamValue($("f_jam"))});
+  ["f_token","f_nama","f_kw"].forEach(i => $(i).value = "");
+  closeSheets(); toast("✅ @" + r.username + " tersambung!"); await load(); go("akun");
+}));
+$("saveEdit").addEventListener("click", e => busy(e.currentTarget, async () => {
+  await api("/api/accounts/" + editId, {nama: $("e_nama").value, keyword: $("e_kw").value, interval_menit: $("e_int").value,
+    token: $("e_token").value.trim(), ...jamValue($("e_jam"))});
+  closeSheets(); toast("✅ Perubahan disimpan"); load();
+}));
+$("delAcc").addEventListener("click", () => {
+  const a = S.accounts.find(x => x.id == editId);
+  confirmBox("Hapus " + a.nama + "?", "Akun dilepas dari bot. Akun Threads-nya sendiri tidak terhapus.", async () => {
+    await api(`/api/accounts/${editId}/delete`, {}); toast("🗑 Akun dihapus dari bot"); load(); });
+});
+$("saveLink").addEventListener("click", e => busy(e.currentTarget, async () => {
+  await api("/api/links", {nama: $("l_nama").value, url: $("l_url").value.trim(), account_id: $("l_acc").value});
+  $("l_nama").value = $("l_url").value = ""; closeSheets(); toast("✅ Link ditambahkan"); load();
+}));
+$("c_yes").addEventListener("click", e => busy(e.currentTarget, async () => { const fn = confirmFn; closeSheets(); if (fn) await fn(); }));
+
+fillSelects();
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+api("/api/state").then(d => { S = d; showApp(); render(); }).catch(() => showLogin());
+setInterval(() => { if (!$("appView").classList.contains("hide") && !document.querySelector(".sheet.on")) load(); }, 60000);
+}
 </script>
 </body>
 </html>
