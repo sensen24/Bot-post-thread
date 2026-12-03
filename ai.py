@@ -6,8 +6,9 @@ Otomatis (dipanggil setiap posting) — Gemini & Groq saling jadi cadangan:
   🎯 Pencocok Produk   -> Gemini  (cadangan: Groq)
   💬 Penulis Komentar  -> Groq    (cadangan: Gemini)
 
-Manual (tanpa API, gratis):
+Manual (tombol, tanpa API, gratis):
   📋 Laporan untuk Claude -> menyusun laporan kondisi bot untuk kamu tempel sendiri ke aplikasi Claude
+Status AI dipantau oleh pekerja 🤖 Pemeriksa AI (workers.py).
 
 Kalau semua AI otomatis tidak tersedia, bot tetap jalan dengan cara biasa (tanpa AI).
 API key diisi di Railway -> Variables. Nama model bisa diganti lewat variabel MODEL_...
@@ -242,6 +243,6 @@ Baca data kondisi bot di bawah, lalu tulis laporan dalam bahasa Indonesia yang m
 📌 TEMUAN: masalah atau hal janggal, urut dari yang paling penting. Untuk tiap temuan: apa masalahnya, kemungkinan penyebab, dan LANGKAH PERBAIKAN konkret (tombol/menu mana di dashboard, Telegram, Railway, atau Meta Developer).
 💡 SARAN: maksimal 3 saran supaya hasil posting lebih bagus.
 
-Periksa semua bagian: akun & token, jadwal, link affiliate, API key AI (Gemini & Groq), 10 pekerja, riwayat posting, bot Telegram, keamanan, penyimpanan, website jualan, sumber berita, dan catatan error. Kalau perlu perubahan kode, sebutkan file mana yang perlu diubah.
+Periksa semua bagian: akun & token, jadwal, link affiliate, API key AI (Gemini & Groq), mesin otomatis, temuan 10 pekerja pemantau bug, riwayat posting, bot Telegram, keamanan, penyimpanan, website jualan, sumber berita, dan catatan error. Kalau perlu perubahan kode, sebutkan file mana yang perlu diubah.
 
 ===== DATA KONDISI BOT ====="""

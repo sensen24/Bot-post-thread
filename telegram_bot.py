@@ -43,7 +43,7 @@ Tekan tombol di bawah layar:
 {B_LOG} – 10 posting terakhir
 {B_LINK} – tambah / hapus link affiliate
 {B_AKUN} – nyalakan / matikan akun
-{B_WORKERS} – cek 10 pekerja otomatis
+{B_WORKERS} – 10 pekerja pemantau bug & mesin otomatis
 {B_REPORT} – buat laporan kondisi bot untuk ditempel ke Claude
 {B_PAUSE} / {B_RESUME} – hentikan / lanjutkan semua posting
 
@@ -133,18 +133,17 @@ def _links_view():
 
 
 def _workers_view():
-    rows = workers.status_list()
-    lines = []
-    for i, w in enumerate(rows):
-        if i == 0:
-            lines.append("🤖 PEKERJA AI")
-        if i > 0 and rows[i - 1]["ai"] and not w["ai"]:
-            lines.append("👷 PEKERJA SISTEM")
-        st = "⏳" if w["running"] else ("🟢" if w["ok"] else ("🔴" if w["ok"] is False else "⚪"))
-        lines.append(f"{st} {w['emoji']} *{w['nama']}* · {w['jadwal']}\n     {w['msg']}\n     🕐 {_fmt_time(w['last'])}")
-    kb = [[{"text": f"▶️ {w['emoji']} {w['nama']}", "callback_data": f"wrun:{w['key']}"}] for w in rows]
+    dot = lambda w: "⏳" if w["running"] else ("🟢" if w["ok"] else ("🔴" if w["ok"] is False else "⚪"))
+    mesin = workers.status_list("mesin")
+    bug = workers.status_list("pekerja")
+    lines = ["⚙️ MESIN OTOMATIS"] + [f"{dot(w)} {w['emoji']} {w['nama']}: {w['msg'][:90]}" for w in mesin]
+    lines += ["", f"🐞 10 PEKERJA PEMANTAU BUG · {sum(1 for w in bug if w['ok'])}/{len(bug)} aman"]
+    for w in bug:
+        lines.append(f"{dot(w)} {w['emoji']} *{w['nama']}* · {w['jadwal']}\n     {w['msg'][:160]}\n     🕐 {_fmt_time(w['last'])}")
+    kb = [[{"text": f"▶️ {w['emoji']} {w['nama']}", "callback_data": f"wrun:{w['key']}"}] for w in bug]
     kb.append([{"text": "🔄 Segarkan", "callback_data": "wlist"}, {"text": "❌ Tutup", "callback_data": "close"}])
-    return "👷 *10 Pekerja Otomatis*\n🟢 sehat · 🔴 error · ⏳ sedang kerja · ⚪ belum jalan\n▶️ = jalankan sekarang (pekerja AI: tes AI-nya)\n\n" + "\n\n".join(lines), {"inline_keyboard": kb}
+    head = "👷 *Pekerja & Mesin*\n🟢 aman · 🔴 ada masalah · ⏳ sedang cek · ⚪ belum jalan\n▶️ = cek sekarang\n\n"
+    return head + "\n".join(lines), {"inline_keyboard": kb}
 
 
 LAPORAN_INFO = ("📋 Laporan untuk Claude\n\n"
@@ -232,7 +231,7 @@ def handle_text(chat_id, text):
         return send(chat_id, t, kb)
     if text == B_REPORT or cmd == "/laporan":
         return send(chat_id, LAPORAN_INFO, {"inline_keyboard": [
-            [{"text": "📋 Buat laporan sekarang", "callback_data": "wrun:ai_laporan"}],
+            [{"text": "📋 Buat laporan sekarang", "callback_data": "laporan"}],
             [{"text": "❌ Tutup", "callback_data": "close"}]]})
     if text == B_AKUN:
         return send(chat_id, "⚙️ Tekan akun untuk menyalakan 🟢 / mematikan ⚪:", _akun_buttons("toggle", show_status=True))
@@ -294,12 +293,12 @@ def handle_callback(cq):
         edit(chat_id, msg_id, t.replace("*", ""), kb)
     elif action == "wrun":
         j = workers.JOBS.get(val)
-        toast = f"▶️ {j['nama']} mulai bekerja" if workers.run(val, manual=True) else "⏳ Pekerja ini sedang bekerja"
-        if val == "ai_laporan":
-            edit(chat_id, msg_id, "📋 Menyusun laporan... file dikirim sebentar lagi.")
-        else:
-            t, kb = _workers_view()
-            edit(chat_id, msg_id, t.replace("*", ""), kb)
+        toast = f"▶️ {j['nama']} mulai mengecek" if workers.run(val, manual=True) else "⏳ Pekerja ini sedang mengecek"
+        t, kb = _workers_view()
+        edit(chat_id, msg_id, t.replace("*", ""), kb)
+    elif action == "laporan":
+        threading.Thread(target=workers.kirim_laporan, daemon=True).start()
+        edit(chat_id, msg_id, "📋 Menyusun laporan... file dikirim sebentar lagi.")
     elif action == "dellink":
         db.delete_link(int(val))
         toast = "🗑 Link dihapus"

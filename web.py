@@ -185,7 +185,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"time": int(time.time()), "text": teks})
         if p.startswith("/api/workers/") and p.endswith("/run"):
             key = p.split("/")[3]
-            if key not in workers.JOBS:
+            if key not in workers.JOBS or workers.JOBS[key]["kind"] != "pekerja":
                 return self._send(404, {"error": "pekerja tidak ada"})
             started = workers.run(key, manual=True)
             return self._send(200, {"ok": True, "msg": "Mulai bekerja" if started else "Sedang bekerja"})
