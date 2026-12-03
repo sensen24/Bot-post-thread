@@ -1,0 +1,180 @@
+"""Database SQLite sederhana: akun, link affiliate, riwayat posting, pengaturan."""
+import sqlite3
+import threading
+import time
+
+import config
+
+_lock = threading.Lock()
+
+
+def _conn():
+    c = sqlite3.connect(config.DB_PATH, check_same_thread=False, timeout=30)
+    c.row_factory = sqlite3.Row
+    return c
+
+
+def init():
+    with _lock, _conn() as c:
+        c.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS accounts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                nama TEXT NOT NULL,
+                username TEXT,
+                user_id TEXT,
+                token TEXT NOT NULL,
+                token_updated_at INTEGER DEFAULT 0,
+                keyword TEXT DEFAULT '',
+                interval_menit INTEGER DEFAULT 120,
+                jam_mulai INTEGER DEFAULT 6,
+                jam_selesai INTEGER DEFAULT 23,
+                aktif INTEGER DEFAULT 1,
+                reply_affiliate INTEGER DEFAULT 1,
+                next_post_at INTEGER DEFAULT 0,
+                created_at INTEGER DEFAULT 0
+            );
+            CREATE TABLE IF NOT EXISTS links (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                account_id INTEGER,          -- NULL = dipakai semua akun
+                nama TEXT NOT NULL,
+                url TEXT NOT NULL,
+                aktif INTEGER DEFAULT 1,
+                dipakai INTEGER DEFAULT 0
+            );
+            CREATE TABLE IF NOT EXISTS posts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                account_id INTEGER,
+                berita_url TEXT,
+                judul TEXT,
+                post_id TEXT,
+                reply_id TEXT,
+                status TEXT,
+                error TEXT,
+                created_at INTEGER
+            );
+            CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
+            CREATE INDEX IF NOT EXISTS idx_posts_url ON posts(berita_url);
+            """
+        )
+
+
+def q(sql, args=(), one=False):
+    with _lock, _conn() as c:
+        rows = [dict(r) for r in c.execute(sql, args).fetchall()]
+    return (rows[0] if rows else None) if one else rows
+
+
+def run(sql, args=()):
+    with _lock, _conn() as c:
+        cur = c.execute(sql, args)
+        return cur.lastrowid
+
+
+# ---------- pengaturan ----------
+def get_setting(key, default=None):
+    r = q("SELECT value FROM settings WHERE key=?", (key,), one=True)
+    return r["value"] if r else default
+
+
+def set_setting(key, value):
+    run("INSERT OR REPLACE INTO settings(key, value) VALUES(?, ?)", (key, str(value)))
+
+
+def is_paused():
+    return get_setting("paused", "0") == "1"
+
+
+# ---------- akun ----------
+AKUN_EDITABLE = ["nama", "keyword", "interval_menit", "jam_mulai", "jam_selesai", "aktif", "reply_affiliate", "token"]
+
+
+def list_accounts(with_token=False):
+    rows = q("SELECT * FROM accounts ORDER BY id")
+    if not with_token:
+        for r in rows:
+            r.pop("token", None)
+    return rows
+
+
+def get_account(acc_id):
+    return q("SELECT * FROM accounts WHERE id=?", (acc_id,), one=True)
+
+
+def add_account(nama, token, username, user_id, keyword="", interval_menit=120, jam_mulai=6, jam_selesai=23):
+    now = int(time.time())
+    return run(
+        """INSERT INTO accounts(nama, token, username, user_id, keyword, interval_menit,
+           jam_mulai, jam_selesai, token_updated_at, next_post_at, created_at)
+           VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+        (nama, token, username, user_id, keyword, interval_menit, jam_mulai, jam_selesai, now, now + 60, now),
+    )
+
+
+def update_account(acc_id, **fields):
+    fields = {k: v for k, v in fields.items() if k in AKUN_EDITABLE + ["username", "user_id", "token_updated_at", "next_post_at"]}
+    if not fields:
+        return
+    sets = ", ".join(f"{k}=?" for k in fields)
+    run(f"UPDATE accounts SET {sets} WHERE id=?", (*fields.values(), acc_id))
+
+
+def delete_account(acc_id):
+    run("DELETE FROM accounts WHERE id=?", (acc_id,))
+    run("DELETE FROM links WHERE account_id=?", (acc_id,))
+
+
+# ---------- link affiliate ----------
+def list_links():
+    return q("SELECT * FROM links ORDER BY id DESC")
+
+
+def add_link(nama, url, account_id=None):
+    return run("INSERT INTO links(account_id, nama, url) VALUES(?,?,?)", (account_id, nama, url))
+
+
+def delete_link(link_id):
+    run("DELETE FROM links WHERE id=?", (link_id,))
+
+
+def pick_link(account_id):
+    """Ambil link yang paling jarang dipakai: link khusus akun ini + link umum."""
+    return q(
+        """SELECT * FROM links WHERE aktif=1 AND (account_id=? OR account_id IS NULL)
+           ORDER BY dipakai ASC, RANDOM() LIMIT 1""",
+        (account_id,),
+        one=True,
+    )
+
+
+def mark_link_used(link_id):
+    run("UPDATE links SET dipakai = dipakai + 1 WHERE id=?", (link_id,))
+
+
+# ---------- riwayat ----------
+def add_post(account_id, berita_url, judul, post_id, reply_id, status, error=""):
+    run(
+        """INSERT INTO posts(account_id, berita_url, judul, post_id, reply_id, status, error, created_at)
+           VALUES(?,?,?,?,?,?,?,?)""",
+        (account_id, berita_url, judul, post_id, reply_id, status, error, int(time.time())),
+    )
+
+
+def recent_posts(limit=30):
+    return q(
+        """SELECT p.*, a.nama AS akun FROM posts p LEFT JOIN accounts a ON a.id = p.account_id
+           ORDER BY p.id DESC LIMIT ?""",
+        (limit,),
+    )
+
+
+def posted_urls_since(seconds):
+    """Semua berita yang sudah diposting (oleh akun mana pun) dalam rentang waktu ini."""
+    since = int(time.time()) - seconds
+    return {r["berita_url"] for r in q("SELECT berita_url FROM posts WHERE created_at > ? AND status='ok'", (since,))}
+
+
+def count_posts_today(account_id):
+    since = int(time.time()) - 86400
+    r = q("SELECT COUNT(*) n FROM posts WHERE account_id=? AND status='ok' AND created_at > ?", (account_id, since), one=True)
+    return r["n"] if r else 0

@@ -1,0 +1,28 @@
+"""Pengaturan diambil dari Environment Variables (di Railway: tab Variables)."""
+import os
+
+# Password untuk masuk ke dashboard web
+ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "ganti-password-ini")
+
+# Kunci rahasia untuk cookie login (isi bebas, panjang & acak)
+SECRET_KEY = os.environ.get("SECRET_KEY", ADMIN_PASSWORD + "-secret")
+
+# Token bot Telegram dari @BotFather
+TELEGRAM_TOKEN = os.environ.get("TELEGRAM_TOKEN", "")
+
+# ID Telegram kamu (boleh lebih dari satu, pisahkan koma). Cek lewat /start di bot.
+TELEGRAM_ADMIN_IDS = [
+    x.strip() for x in os.environ.get("TELEGRAM_ADMIN_ID", "").split(",") if x.strip()
+]
+
+# Lokasi database. Di Railway pasang Volume ke /data supaya data tidak hilang.
+DB_PATH = os.environ.get("DB_PATH", "/data/bot.db" if os.path.isdir("/data") else "bot.db")
+
+# Port web (Railway mengisi otomatis)
+PORT = int(os.environ.get("PORT", "8080"))
+
+# Zona waktu WIB (UTC+7) untuk jam aktif posting
+TZ_OFFSET_HOURS = 7
+
+# Batas aman: maksimal posting per akun per hari
+MAX_POST_PER_HARI = int(os.environ.get("MAX_POST_PER_HARI", "24"))
