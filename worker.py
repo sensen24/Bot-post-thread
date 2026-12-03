@@ -18,7 +18,9 @@ notify = lambda text: None  # diisi oleh telegram_bot saat start
 def _in_active_hours(acc):
     jam = datetime.now(WIB).hour
     mulai, selesai = acc["jam_mulai"], acc["jam_selesai"]
-    if mulai <= selesai:
+    if mulai == selesai:
+        return True  # 24 jam
+    if mulai < selesai:
         return mulai <= jam < selesai
     return jam >= mulai or jam < selesai  # contoh: 20 sampai 2 pagi
 
