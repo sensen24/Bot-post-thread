@@ -359,7 +359,7 @@ function go(t){
 function renderHome(){
   const aktif = S.accounts.filter(a => a.aktif).length;
   const hariIni = S.accounts.reduce((n,a) => n + (a.hari_ini||0), 0);
-  const next = S.accounts.filter(a => a.aktif).map(a => a.next_post_at).sort()[0];
+  const next = S.accounts.filter(a => a.aktif).map(a => a.next_post_at).sort((x, y) => x - y)[0];
   const lastOk = S.posts.find(p => p.status === "ok");
   const wBad = W.filter(w => w.kind === "pekerja" && w.ok === false).length;
   $("p-home").innerHTML = `
