@@ -126,7 +126,7 @@ h2{font-size:22px;margin:22px 0 4px;font-weight:800}
 /* sheet */
 .overlay{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.6);opacity:0;pointer-events:none;transition:.25s}
 .overlay.on{opacity:1;pointer-events:auto}
-.sheet{position:fixed;left:0;right:0;bottom:0;z-index:50;max-height:92vh;overflow:auto;background:var(--bg2);border-radius:26px 26px 0 0;border-top:1px solid var(--line);padding:10px 18px calc(24px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .32s cubic-bezier(.2,.8,.2,1)}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:50;max-height:85vh;max-height:85dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;background:var(--bg2);border-radius:26px 26px 0 0;border-top:1px solid var(--line);padding:10px 18px calc(24px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .32s cubic-bezier(.2,.8,.2,1)}
 .sheet.on{transform:none}
 .sheet .grab{width:44px;height:5px;border-radius:5px;background:#3a3a50;margin:4px auto 14px}
 .sheet h3{margin:0 0 4px;font-size:20px}
@@ -270,8 +270,6 @@ details.guide summary::after{content:" ▾";color:var(--mute)}
   <h3 id="e_title">Ubah akun</h3>
   <p class="sub">Perubahan langsung berlaku untuk jadwal berikutnya.</p>
   <div class="field"><label>Nama akun</label><input id="e_nama"></div>
-  <div class="field"><label>Topik berita</label><input id="e_kw" placeholder="kosong = berita terkini umum">
-    <div class="presets" data-target="e_kw"></div></div>
   <div class="field"><label>Jenis konten</label><select id="e_konten">
     <option value="berita">📰 Berita saja</option><option value="cerita">📖 Cerita saja (ditulis AI)</option>
     <option value="campur">🔀 Campur (berita &amp; cerita selang-seling)</option></select></div>
@@ -281,6 +279,8 @@ details.guide summary::after{content:" ▾";color:var(--mute)}
       <button type="button" data-tema="horor">👻 Horor</button><button type="button" data-tema="lucu">😂 Lucu</button>
       <button type="button" data-tema="inspirasi">🌱 Inspirasi</button><button type="button" data-tema="misteri">🕵️ Misteri</button>
     </div></div>
+  <div class="field"><label>Topik berita</label><input id="e_kw" placeholder="kosong = berita terkini umum">
+    <div class="presets" data-target="e_kw"></div></div>
   <div class="grid2">
     <div class="field"><label>Posting tiap</label><select id="e_int"></select></div>
     <div class="field"><label>Jam aktif (WIB)</label><select id="e_jam"></select></div>
@@ -293,8 +293,10 @@ details.guide summary::after{content:" ▾";color:var(--mute)}
   </div>
   <div class="field"><label>Ganti token (opsional)</label><input id="e_token" placeholder="kosongkan jika tidak diganti" autocomplete="off"></div>
   <div style="display:grid;gap:10px;margin-top:20px">
-    <button class="btn" id="saveEdit">Simpan perubahan</button>
     <button class="btn danger" id="delAcc">Hapus akun dari bot</button>
+  </div>
+  <div style="position:sticky;bottom:calc(-24px - env(safe-area-inset-bottom));z-index:3;background:var(--bg2);margin:12px -18px 0;padding:12px 18px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line)">
+    <button class="btn" id="saveEdit" style="width:100%">💾 Simpan perubahan</button>
   </div>
 </div>
 
@@ -602,8 +604,8 @@ async function load(spin){
 }
 
 /* ---------- sheets ---------- */
-function openSheet(id){ $("overlay").classList.add("on"); $("sh-"+id).classList.add("on"); }
-function closeSheets(){ $("overlay").classList.remove("on"); document.querySelectorAll(".sheet").forEach(s => s.classList.remove("on")); }
+function openSheet(id){ document.body.style.overflow = "hidden"; $("overlay").classList.add("on"); $("sh-"+id).scrollTop = 0; $("sh-"+id).classList.add("on"); }
+function closeSheets(){ document.body.style.overflow = ""; $("overlay").classList.remove("on"); document.querySelectorAll(".sheet").forEach(s => s.classList.remove("on")); }
 function confirmBox(title, text, fn){ $("c_title").textContent = title; $("c_text").textContent = text; confirmFn = fn; openSheet("confirm"); }
 
 function fillSelects(){
