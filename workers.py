@@ -79,7 +79,13 @@ def _jadwal_text(j):
     return f"tiap {s // 3600} jam" if s >= 3600 else (f"tiap {s // 60} menit" if s >= 60 else f"tiap {s} detik")
 
 
+_boot = set()  # pekerja pemantau dijalankan ulang sekali setiap server baru nyala (hasil lama tidak menempel)
+
+
 def _due(j):
+    if j["kind"] == "pekerja" and j["key"] not in _boot:
+        _boot.add(j["key"])
+        return True
     last = get_state(j["key"]).get("last", 0)
     if j["at_hour"] is not None:
         now = datetime.now(worker.WIB)

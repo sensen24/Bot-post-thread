@@ -24,8 +24,14 @@ def _call(method, url, params):
     except urllib.error.HTTPError as e:
         body = e.read().decode(errors="ignore")
         try:
-            msg = json.loads(body).get("error", {}).get("message", body)
-        except ValueError:
+            err = json.loads(body).get("error", {})
+            msg = err.get("message", body)
+            extra = err.get("error_user_msg") or err.get("error_user_title")
+            if extra and extra not in msg:
+                msg += f" — {extra}"
+            if err.get("error_subcode"):
+                msg += f" (kode {err.get('error_subcode')})"
+        except (ValueError, AttributeError):
             msg = body
         raise ThreadsError(f"HTTP {e.code}: {msg}") from None
     except urllib.error.URLError as e:
@@ -59,11 +65,36 @@ def publish_text(token, text, reply_to_id=None, link=None, quote_id=None):
     creation_id = container.get("id")
     if not creation_id:
         raise ThreadsError(f"Gagal membuat container: {container}")
-    time.sleep(5)  # beri waktu server Threads memproses
-    result = _call("POST", f"{BASE}/me/threads_publish", {"creation_id": creation_id, "access_token": token})
+    _tunggu_siap(token, creation_id)
+    try:
+        result = _call("POST", f"{BASE}/me/threads_publish", {"creation_id": creation_id, "access_token": token})
+    except ThreadsError as e:
+        # "Fatal" / error sementara dari Threads: tunggu sebentar lalu coba sekali lagi
+        if "HTTP 5" not in str(e) and "fatal" not in str(e).lower() and "unknown" not in str(e).lower():
+            raise
+        time.sleep(15)
+        result = _call("POST", f"{BASE}/me/threads_publish", {"creation_id": creation_id, "access_token": token})
     if not result.get("id"):
         raise ThreadsError(f"Gagal publish: {result}")
     return result["id"]
+
+
+def _tunggu_siap(token, creation_id, batas=40):
+    """Tunggu sampai container selesai diproses Threads (status FINISHED) sebelum dipublish."""
+    time.sleep(3)
+    mulai = time.time()
+    while time.time() - mulai < batas:
+        try:
+            st = _call("GET", f"{BASE}/{creation_id}", {"fields": "status,error_message", "access_token": token})
+        except ThreadsError:
+            time.sleep(5)  # cek status gagal -> anggap masih diproses
+            continue
+        status = (st.get("status") or "").upper()
+        if status in ("FINISHED", "PUBLISHED"):
+            return
+        if status in ("ERROR", "EXPIRED"):
+            raise ThreadsError(f"Threads menolak posting ({status}): {st.get('error_message') or 'tanpa keterangan'}")
+        time.sleep(4)
 
 
 def refresh_token(token):
