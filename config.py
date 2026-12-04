@@ -38,3 +38,7 @@ TREN_UMUR_JAM = int(os.environ.get("TREN_UMUR_JAM", "6"))  # hanya posting viral
 # Alamat dashboard (dipakai tombol "📱 Buka Dashboard" di Telegram). Railway mengisi RAILWAY_PUBLIC_DOMAIN otomatis.
 _dom = os.environ.get("RAILWAY_PUBLIC_DOMAIN", "")
 DASHBOARD_URL = os.environ.get("DASHBOARD_URL", f"https://{_dom}" if _dom else "")
+
+# Tombol "🔗 Hubungkan Threads" (dari Meta Developer → Kasus penggunaan → Sesuaikan → Pengaturan)
+THREADS_APP_ID = os.environ.get("THREADS_APP_ID", "").strip()
+THREADS_APP_SECRET = os.environ.get("THREADS_APP_SECRET", "").strip()

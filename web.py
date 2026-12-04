@@ -4,6 +4,7 @@ import hmac
 import json
 import os
 import time
+import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import ai
@@ -12,6 +13,7 @@ import db
 import news
 import threads_api
 import settings
+import shopee
 import worker
 import workers
 
@@ -75,6 +77,49 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, f.read(), TYPES.get(os.path.splitext(name)[1], "application/octet-stream"),
                        {"Cache-Control": "no-cache"})
 
+    # ---------- Hubungkan Threads (OAuth) ----------
+    def _redirect(self, url):
+        self.send_response(302)
+        self.send_header("Location", url)
+        self.end_headers()
+
+    def _redirect_uri(self):
+        host = self.headers.get("X-Forwarded-Host") or self.headers.get("Host", "")
+        base = config.DASHBOARD_URL or f"https://{host}"
+        return base.rstrip("/") + "/auth/threads/callback"
+
+    def _state(self, ts):
+        return f"{ts}." + hmac.new(config.SECRET_KEY.encode(), f"oauth{ts}".encode(), hashlib.sha256).hexdigest()[:24]
+
+    def _oauth_start(self):
+        if not self._authed():
+            return self._redirect("/?oauth=login")
+        if not (config.THREADS_APP_ID and config.THREADS_APP_SECRET):
+            return self._redirect("/?oauth=nokey")
+        self._redirect(threads_api.oauth_url(config.THREADS_APP_ID, self._redirect_uri(), self._state(int(time.time()))))
+
+    def _oauth_callback(self):
+        qs = urllib.parse.parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
+        code, state = (qs.get("code") or [""])[0], (qs.get("state") or [""])[0]
+        if qs.get("error"):
+            return self._redirect("/?oauth=batal")
+        ts = state.split(".")[0]
+        if not code or not ts.isdigit() or not hmac.compare_digest(state, self._state(int(ts))) or time.time() - int(ts) > 1800:
+            return self._redirect("/?oauth=gagal")
+        try:
+            token, _ = threads_api.oauth_exchange(config.THREADS_APP_ID, config.THREADS_APP_SECRET, self._redirect_uri(), code)
+            me = threads_api.get_me(token)
+        except threads_api.ThreadsError as e:
+            db.log_error("Hubungkan Threads", e)
+            return self._redirect("/?oauth=gagal&msg=" + urllib.parse.quote(str(e)[:150]))
+        ada = next((a for a in db.list_accounts() if a["user_id"] == me.get("id")), None)
+        if ada:  # akun sudah ada -> cukup perbarui token
+            db.update_account(ada["id"], token=token, username=me.get("username"), token_updated_at=int(time.time()), aktif=1)
+        else:
+            db.add_account(nama=me.get("username", "Akun Threads"), token=token, username=me.get("username"), user_id=me.get("id"))
+        worker.notify(f"🔗 Akun @{me.get('username')} berhasil dihubungkan lewat dashboard ✅")
+        self._redirect("/?oauth=ok&u=" + urllib.parse.quote(me.get("username", "")))
+
     # ---------- routing ----------
     def do_GET(self):
         p = self.path.split("?")[0]
@@ -82,6 +127,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._static("index.html")
         if p in ("/manifest.json", "/sw.js", "/icon.svg", "/apple-touch-icon.png", "/icon-192.png", "/icon-512.png"):
             return self._static(p[1:])
+        if p == "/auth/threads":
+            return self._oauth_start()
+        if p == "/auth/threads/callback":
+            return self._oauth_callback()
         if p == "/health":
             return self._send(200, {"ok": True})
         if not self._authed():
@@ -101,7 +150,18 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/api/settings":
             return self._send(200, {"settings": settings.all_settings(), "server_since": int(db.START_TIME),
                                     "dashboard_url": config.DASHBOARD_URL, "website_url": config.WEBSITE_URL,
-                                    "ai_keys": {k: ai.available(k) for k in ai.PROVIDERS}})
+                                    "ai_keys": {k: ai.available(k) for k in ai.PROVIDERS},
+                                    "shopee_key": shopee.available(),
+                                    "oauth_ready": bool(config.THREADS_APP_ID and config.THREADS_APP_SECRET),
+                                    "redirect_uri": self._redirect_uri()})
+        if p == "/api/shopee":
+            qs = dict(x.split("=", 1) for x in (self.path.split("?", 1)[1] if "?" in self.path else "").split("&") if "=" in x)
+            kw = urllib.parse.unquote_plus(qs.get("kw", ""))
+            sort = shopee.SORT_KOMISI if qs.get("sort") == "komisi" else shopee.SORT_SALES
+            try:
+                return self._send(200, shopee.cari_produk(kw, sort, limit=20))
+            except shopee.ShopeeError as e:
+                return self._send(400, {"error": str(e)})
         if p == "/api/workers":
             return self._send(200, workers.status_list())
         if p.startswith("/api/news/"):
@@ -204,6 +264,18 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(404, {"error": "pekerja tidak ada"})
             started = workers.run(key, manual=True)
             return self._send(200, {"ok": True, "msg": "Mulai bekerja" if started else "Sedang bekerja"})
+        if p == "/api/shopee/add":
+            it = b.get("item") or {}
+            if not it.get("offer_link"):
+                return self._send(400, {"error": "Produk tidak punya link affiliate"})
+            acc = _int(b.get("account_id"), 0) or None
+            link = shopee.short_link(it["offer_link"], f"akun{acc or 0}")
+            db.add_link(str(it.get("nama", "Produk Shopee"))[:80], link, acc, "shopee", str(it.get("item_id", "")),
+                        _int(it.get("sales"), 0), float(it.get("komisi") or 0), str(it.get("harga", "")))
+            return self._send(200, {"ok": True, "link": link})
+        if p == "/api/shopee/run":
+            started = workers.run("shopee", manual=True)
+            return self._send(200, {"ok": True, "msg": "Mencari produk laris…" if started else "Sedang berjalan"})
         if p == "/api/settings":
             ubah = settings.set_many(b)
             return self._send(200, {"ok": True, "changed": ubah})

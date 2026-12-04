@@ -83,3 +83,26 @@ def search(token, q, search_type="TOP"):
         "q": q, "search_type": search_type, "access_token": token,
         "fields": "id,text,media_type,permalink,timestamp,username,is_reply,is_quote_post"})
     return r.get("data", [])
+
+
+# ---------- Login "Hubungkan Threads" (OAuth, tanpa salin token) ----------
+SCOPES = "threads_basic,threads_content_publish,threads_manage_replies,threads_keyword_search"
+
+
+def oauth_url(app_id, redirect_uri, state):
+    return "https://threads.net/oauth/authorize?" + urllib.parse.urlencode({
+        "client_id": app_id, "redirect_uri": redirect_uri, "scope": SCOPES,
+        "response_type": "code", "state": state})
+
+
+def oauth_exchange(app_id, app_secret, redirect_uri, code):
+    """Tukar kode login -> token jangka panjang (60 hari). Return (token, user_id)."""
+    code = code.split("#")[0]
+    short = _call("POST", "https://graph.threads.net/oauth/access_token", {
+        "client_id": app_id, "client_secret": app_secret, "grant_type": "authorization_code",
+        "redirect_uri": redirect_uri, "code": code})
+    if not short.get("access_token"):
+        raise ThreadsError(f"Gagal menukar kode login: {short}")
+    long = _call("GET", "https://graph.threads.net/access_token", {
+        "grant_type": "th_exchange_token", "client_secret": app_secret, "access_token": short["access_token"]})
+    return long.get("access_token") or short["access_token"], str(short.get("user_id", ""))
