@@ -222,38 +222,65 @@ def komentar_tren(teks_viral, topik=""):
 
 
 TEMA_CERITA = {
-    "romansa": "kisah cinta / PDKT / gebetan / mantan yang manis, menggoda, bikin baper dan deg-degan — sensual secara halus "
-               "(tatapan, chat tengah malam, momen canggung) TANPA adegan seks, tanpa kata vulgar, tanpa ketelanjangan",
-    "hobi": "pengalaman seru seputar hobi (memancing, motor, gaming, masak, kopi, tanaman, koleksi, olahraga) dengan detail yang terasa nyata",
-    "horor": "kisah seram / mistis ala thread horor Indonesia (kos, kantor, desa, KKN) yang bikin merinding, tanpa sadis",
-    "lucu": "kejadian kocak sehari-hari yang relate (keluarga, kerja, ojol, tetangga) dengan punchline di akhir",
-    "inspirasi": "kisah perjuangan dari nol, bisnis kecil, atau titik balik hidup yang menyentuh tanpa menggurui",
-    "misteri": "kisah penuh teka-teki atau plot twist yang membuat pembaca penasaran sampai akhir",
+    "romansa": ["chat dari mantan yang tiba-tiba muncul jam 1 malam", "gebetan di kantor yang selalu nitip kopi",
+                "ketemu teman SMA di KRL dan ternyata dulu dia naksir", "pacar lupa matiin share location",
+                "salah kirim voice note ke orang yang ditaksir", "tetangga kos yang selalu nyalain lagu galau",
+                "kenalan dari aplikasi, pas ketemu ternyata satu kantor", "dijodohin tante di acara nikahan sepupu"],
+    "hobi": ["mancing seharian cuma dapat sendal", "pertama kali touring motor dan ban bocor di tengah hutan",
+             "beli tanaman mahal ternyata plastik", "main game sampai subuh terus lupa ada interview",
+             "belajar masak rendang buat mertua", "nyobain lari 5K pertama kali", "koleksi kartu dan nemu kartu langka di warung",
+             "ngopi manual brew dan diomelin barista"],
+    "horor": ["kos lantai 3 yang selalu ada bunyi ketukan jam 2", "lembur sendirian di kantor dan lift jalan sendiri",
+              "pulang kampung lewat jalan alas", "nginep di villa murah di Puncak", "ojol dapat orderan ke alamat kuburan",
+              "nenek di desa melarang keluar magrib", "KKN di desa yang warganya nggak pernah keluar malam"],
+    "lucu": ["emak salah paham baca chat", "ojol nyasar sampai ikut kondangan", "salah masuk grup WA keluarga orang",
+             "bos ikut video call pas lagi rebahan", "beli online ukuran salah total", "tetangga minjem barang nggak balik-balik",
+             "bapak baru pertama kali pakai stiker WA"],
+    "inspirasi": ["jualan gorengan sampai bisa buka warung", "dipecat lalu mulai usaha kecil", "kuliah sambil kerja shift malam",
+                  "bapak ojol yang nyekolahin anak sampai sarjana", "nabung receh bertahun-tahun", "gagal tes kerja 20 kali"],
+    "misteri": ["paket datang tanpa nama pengirim", "nomor asing yang tahu semua kegiatanku", "foto lama yang ada orang asing di belakang",
+                "barang di rumah pindah posisi sendiri", "tetangga yang tiba-tiba pindah tengah malam"],
 }
+
+PENCERITA = ["cewek 23 tahun, karyawan swasta di Jakarta, ngekos", "cowok 27 tahun, kerja di Bekasi, naik motor tiap hari",
+             "ibu muda 31 tahun di Surabaya", "mahasiswa semester akhir di Jogja", "cowok 35 tahun, driver ojol di Depok",
+             "cewek 26 tahun, kerja shift di Bandung", "bapak 40 tahun, pegawai di Semarang", "cewek 20 tahun, kuliah sambil jualan online di Medan"]
+
+GAYA = ["pakai 'aku', santai", "pakai 'gue', bahasa Jakarta", "huruf kecil semua seperti ngetik di HP", "pakai 'aku', sedikit bahasa daerah"]
+
+PENUTUP = ["tutup dengan pertanyaan singkat yang wajar ke pembaca", "tutup tanpa pertanyaan, cukup menggantung",
+           "tutup dengan bilang nanti update lagi kalau ada lanjutannya", "tutup dengan minta saran ke pembaca"]
 
 
 def cerita(tema="", hindari=()):
-    """📖 Penulis cerita: buat 1 posting cerita pendek yang menarik. Return (teks, tema) atau (None, tema)."""
+    """📖 Penulis cerita: 1 posting curhatan yang terasa seperti kisah nyata. Return (teks, tema) atau (None, tema)."""
     pilihan = [t.strip().lower() for t in (tema or "").split(",") if t.strip().lower() in TEMA_CERITA] or list(TEMA_CERITA)
     t = random.choice(pilihan)
     jangan = "\n".join("- " + h for h in hindari if h)[:1200]
     ans, _ = ask("cerita",
-                 "Kamu penulis konten Threads berbahasa Indonesia yang ceritanya selalu ramai dibaca. Tulis SATU cerita pendek "
-                 "orang pertama (\"aku\"), gaya santai seperti curhat di Threads. Aturan:\n"
-                 "- Maksimal 460 karakter total.\n"
-                 "- Baris pertama = kalimat pembuka yang bikin penasaran (hook), maksimal 70 karakter.\n"
-                 "- Ada detail kecil yang terasa nyata dan akhir yang mengejutkan / menggantung.\n"
-                 "- Tutup dengan 1 pertanyaan pendek untuk mengajak komentar.\n"
-                 "- Boleh 1-2 emoji. Tanpa hashtag, tanpa link, tanpa menyebut nama orang asli atau merek.\n"
-                 "- Konten harus aman untuk semua umur sesuai aturan Threads: TIDAK boleh konten seksual eksplisit, vulgar, "
-                 "SARA, kekerasan sadis, atau menyinggung anak di bawah umur.\n"
-                 "Balas hanya dengan teks ceritanya.",
-                 f"Tema: {TEMA_CERITA[t]}\n" + (f"Jangan mengulang ide dari pembuka cerita sebelumnya ini:\n{jangan}" if jangan else ""),
+                 "Kamu menulis postingan Threads yang terdengar seperti CURHATAN ASLI orang Indonesia biasa, bukan cerita karangan. "
+                 "Pembaca harus percaya ini kejadian nyata yang baru dialami penulisnya.\n"
+                 "Cara supaya terasa nyata:\n"
+                 "- Tulis seperti orang ngetik di HP: kalimat pendek, kadang tidak baku, boleh singkatan (yg, gak, udh, wkwk, anjir, sumpah).\n"
+                 "- Pakai detail kecil yang spesifik dan biasa: jam berapa, nama tempat umum (indomaret, warteg, KRL, kos, parkiran), "
+                 "harga, cuaca, apa yang dipakai/dimakan.\n"
+                 "- Jangan dramatis dan jangan puitis. Jangan ada pesan moral. Jangan rapi seperti cerpen.\n"
+                 "- DILARANG frasa klise AI: 'tak disangka', 'tiba-tiba saja', 'hatiku berdebar', 'dan ternyata...', 'siapa sangka', "
+                 "'momen itu', 'aku terdiam', 'plot twist'.\n"
+                 "- Langsung masuk ke kejadian di kalimat pertama, tanpa pembukaan seperti 'jadi gini ceritanya'.\n"
+                 "- Maksimal 450 karakter. 2-4 paragraf pendek. Emoji paling banyak 1, boleh tanpa emoji.\n"
+                 "- Tanpa hashtag, tanpa link, tanpa nama orang asli, tanpa merek.\n"
+                 "- Aman sesuai aturan Threads: tidak ada konten seksual eksplisit/vulgar, SARA, kekerasan sadis, atau anak di bawah umur. "
+                 "Romansa cukup bikin baper/deg-degan secara halus.\n"
+                 "Balas hanya dengan teks postingannya.",
+                 f"Penulis: {random.choice(PENCERITA)}\nGaya: {random.choice(GAYA)}\nKejadian (tema {t}): "
+                 f"{random.choice(TEMA_CERITA[t])}\nPenutup: {random.choice(PENUTUP)}\n"
+                 + (f"Jangan mirip dengan postingan sebelumnya yang diawali:\n{jangan}" if jangan else ""),
                  max_tokens=500)
     if not ans or len(ans.strip()) < 60:
         return None, t
-    teks = ans.strip().strip('"').strip()
-    return (teks if len(teks) <= 490 else teks[:487].rstrip() + "..."), t
+    teks = ans.strip().strip('"').strip().replace("#", "")
+    return (teks if len(teks) <= 470 else teks[:467].rstrip() + "..."), t
 
 
 CONTOH = {"title": "Smartphone lipat terbaru resmi meluncur di Indonesia", "source": "Contoh", "link": ""}
