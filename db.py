@@ -220,6 +220,12 @@ def posted_urls_since(seconds):
     return {r["berita_url"] for r in q("SELECT berita_url FROM posts WHERE created_at > ? AND status IN ('ok','skip')", (since,))}
 
 
+def posted_titles_since(seconds):
+    """Judul berita yang sudah terposting (huruf kecil) — mencegah berita sama dengan link berbeda."""
+    since = int(time.time()) - seconds
+    return {(r["judul"] or "").lower() for r in q("SELECT judul FROM posts WHERE created_at > ? AND status='ok'", (since,))}
+
+
 def count_tren_today(account_id):
     since = int(time.time()) - 86400
     r = q("SELECT COUNT(*) n FROM posts WHERE account_id=? AND status='ok' AND berita_url LIKE 'threads:%' AND created_at > ?",

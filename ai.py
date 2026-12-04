@@ -69,7 +69,8 @@ def chain_text(task):
 # ---------- panggilan ke tiap AI ----------
 def _post(url, headers, body):
     req = urllib.request.Request(url, data=json.dumps(body).encode(), method="POST",
-                                 headers={"Content-Type": "application/json", **headers})
+                                 headers={"Content-Type": "application/json",
+                                          "User-Agent": "Mozilla/5.0 (AutoPostBot)", **headers})
     try:
         with urllib.request.urlopen(req, timeout=60) as r:
             return json.loads(r.read().decode())

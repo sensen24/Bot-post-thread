@@ -35,6 +35,17 @@ def _schedule_next(acc):
     db.update_account(acc["id"], next_post_at=int(time.time()) + base + jitter)
 
 
+def _retry_soon(acc, menit=5):
+    """Kalau gagal / tidak ada berita, coba lagi sebentar lagi (bukan menunggu 1 jadwal penuh)."""
+    nxt = int(time.time()) + menit * 60
+    db.update_account(acc["id"], next_post_at=min(acc_next(acc["id"]), nxt))
+
+
+def acc_next(acc_id):
+    a = db.get_account(acc_id)
+    return (a or {}).get("next_post_at") or 0
+
+
 def run_account(acc_id, manual=False):
     """Posting 1 berita untuk 1 akun. Return pesan hasil."""
     with _busy_lock:
@@ -53,7 +64,14 @@ def run_account(acc_id, manual=False):
 
         # 1) ambil berita baru yang belum pernah diposting akun mana pun (3 hari terakhir)
         sudah = db.posted_urls_since(3 * 86400)
-        items = [i for i in news.fetch_cached(acc["keyword"]) if i["link"] not in sudah]
+        sudah_judul = db.posted_titles_since(3 * 86400)
+        baru = lambda lst: [i for i in lst if i["link"] not in sudah and i["title"].lower() not in sudah_judul]
+        items = baru(news.fetch_cached(acc["keyword"]))
+        if len(items) < 3 and acc["keyword"]:
+            # topik habis -> cari lebih luas (topik tanpa batas 1 hari, lalu berita umum Indonesia)
+            items += baru(news.fetch_cached(acc["keyword"], wide=True))
+            if len(items) < 3:
+                items += baru(news.fetch_cached(""))
         # 🛡️ Penyaring Berita (AI): lewati berita duka / sensitif
         item, dilewati = None, 0
         for cand in items[:6]:
@@ -63,7 +81,11 @@ def run_account(acc_id, manual=False):
             db.add_post(acc_id, cand["link"], cand["title"], "", "", "skip", "dilewati penyaring")
             dilewati += 1
         if not item:
-            return f"[{acc['nama']}] Tidak ada berita baru yang aman" + (f" ({dilewati} dilewati)" if dilewati else "") + "."
+            if not manual:
+                _retry_soon(acc)
+            msg = f"[{acc['nama']}] Tidak ada berita baru yang aman" + (f" ({dilewati} dilewati)" if dilewati else "") + ", coba lagi 5 menit."
+            db.log_error(f"Posting {acc['nama']}", msg)
+            return msg
 
         # 2) ✍️ Penulis Caption (AI) lalu posting
         cap = ai.caption(item, acc["keyword"])
@@ -72,6 +94,8 @@ def run_account(acc_id, manual=False):
         except threads_api.ThreadsError as e:
             db.add_post(acc_id, item["link"], item["title"], "", "", "gagal", str(e))
             db.log_error(f"Threads {acc['nama']}", e)
+            if not manual:
+                _retry_soon(acc, 10)
             return f"❌ [{acc['nama']}] Gagal posting: {e}"
 
         # 3) 🎯 Pencocok Produk + 💬 Penulis Komentar (AI) di kolom komentar

@@ -8,19 +8,20 @@ import xml.etree.ElementTree as ET
 UA = {"User-Agent": "Mozilla/5.0 (ThreadsAutoPost)"}
 
 
-def feed_url(keyword):
+def feed_url(keyword, wide=False):
     keyword = (keyword or "").strip()
     if keyword.startswith("http"):
         return keyword  # pengguna mengisi link RSS sendiri
     if keyword:
+        # wide=True: tanpa batas "1 hari terakhir" (dipakai kalau berita topik ini sudah habis)
         return "https://news.google.com/rss/search?" + urllib.parse.urlencode(
-            {"q": keyword + " when:1d", "hl": "id", "gl": "ID", "ceid": "ID:id"}
+            {"q": keyword + ("" if wide else " when:1d"), "hl": "id", "gl": "ID", "ceid": "ID:id"}
         )
     return "https://news.google.com/rss?hl=id&gl=ID&ceid=ID:id"
 
 
-def fetch(keyword="", limit=20):
-    req = urllib.request.Request(feed_url(keyword), headers=UA)
+def fetch(keyword="", limit=20, wide=False):
+    req = urllib.request.Request(feed_url(keyword, wide), headers=UA)
     with urllib.request.urlopen(req, timeout=30) as r:
         root = ET.fromstring(r.read())
     items = []
@@ -44,13 +45,19 @@ def fetch(keyword="", limit=20):
 _cache = {}  # keyword -> (waktu, daftar berita)
 
 
-def fetch_cached(keyword="", force=False, ttl=600):
+def fetch_cached(keyword="", force=False, ttl=600, wide=False):
     """Ambil berita dari cache (maks 10 menit) supaya tidak bolak-balik ke server berita."""
-    hit = _cache.get(keyword)
+    key = (keyword, wide)
+    hit = _cache.get(key)
     if hit and not force and time.time() - hit[0] < ttl:
         return hit[1]
-    items = fetch(keyword)
-    _cache[keyword] = (time.time(), items)
+    try:
+        items = fetch(keyword, wide=wide)
+    except Exception:
+        if hit:
+            return hit[1]  # server berita error -> pakai daftar lama dulu
+        raise
+    _cache[key] = (time.time(), items)
     return items
 
 
