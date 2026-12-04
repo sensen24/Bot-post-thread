@@ -246,6 +246,15 @@ details.guide summary::after{content:" ▾";color:var(--mute)}
   <div class="field"><label>Nama akun (bebas)</label><input id="f_nama" placeholder="contoh: Akun Gadget"></div>
   <div class="field"><label>Topik berita</label><input id="f_kw" placeholder="kosong = berita terkini umum">
     <div class="presets" data-target="f_kw"></div></div>
+  <div class="field"><label>Jenis konten</label><select id="f_konten">
+    <option value="berita">📰 Berita saja</option><option value="cerita">📖 Cerita saja (ditulis AI)</option>
+    <option value="campur">🔀 Campur (berita &amp; cerita selang-seling)</option></select></div>
+  <div class="field"><label>Tema cerita <small>(pilih satu atau lebih, kosong = semua)</small></label>
+    <div class="chips2" id="f_tema">
+      <button type="button" data-tema="romansa">💕 Romansa</button><button type="button" data-tema="hobi">🎣 Hobi</button>
+      <button type="button" data-tema="horor">👻 Horor</button><button type="button" data-tema="lucu">😂 Lucu</button>
+      <button type="button" data-tema="inspirasi">🌱 Inspirasi</button><button type="button" data-tema="misteri">🕵️ Misteri</button>
+    </div></div>
   <div class="grid2">
     <div class="field"><label>Posting tiap</label><select id="f_int"></select></div>
     <div class="field"><label>Jam aktif (WIB)</label><select id="f_jam"></select></div>
@@ -263,6 +272,15 @@ details.guide summary::after{content:" ▾";color:var(--mute)}
   <div class="field"><label>Nama akun</label><input id="e_nama"></div>
   <div class="field"><label>Topik berita</label><input id="e_kw" placeholder="kosong = berita terkini umum">
     <div class="presets" data-target="e_kw"></div></div>
+  <div class="field"><label>Jenis konten</label><select id="e_konten">
+    <option value="berita">📰 Berita saja</option><option value="cerita">📖 Cerita saja (ditulis AI)</option>
+    <option value="campur">🔀 Campur (berita &amp; cerita selang-seling)</option></select></div>
+  <div class="field"><label>Tema cerita <small>(pilih satu atau lebih, kosong = semua)</small></label>
+    <div class="chips2" id="e_tema">
+      <button type="button" data-tema="romansa">💕 Romansa</button><button type="button" data-tema="hobi">🎣 Hobi</button>
+      <button type="button" data-tema="horor">👻 Horor</button><button type="button" data-tema="lucu">😂 Lucu</button>
+      <button type="button" data-tema="inspirasi">🌱 Inspirasi</button><button type="button" data-tema="misteri">🕵️ Misteri</button>
+    </div></div>
   <div class="grid2">
     <div class="field"><label>Posting tiap</label><select id="e_int"></select></div>
     <div class="field"><label>Jam aktif (WIB)</label><select id="e_jam"></select></div>
@@ -403,7 +421,9 @@ function accCard(a){
       <label class="sw" aria-label="Aktif"><input type="checkbox" data-toggle="${a.id}" ${a.aktif ? "checked" : ""}><span></span></label>
     </div>
     <div class="chips">
-      <span class="chip">📰 ${esc(a.keyword || "berita terkini")}</span>
+      ${a.konten === "cerita" ? `<span class="chip">📖 cerita${a.tema_cerita ? ": " + esc(a.tema_cerita) : ""}</span>`
+        : `<span class="chip">📰 ${esc(a.keyword || "berita terkini")}</span>`}
+      ${a.konten === "campur" ? `<span class="chip">🔀 + cerita</span>` : ""}
       <span class="chip">⏰ tiap ${a.interval_menit >= 60 ? (a.interval_menit/60).toString().replace(".",",") + " jam" : a.interval_menit + " mnt"}</span>
       <span class="chip">🕘 ${a.jam_mulai === a.jam_selesai ? "24 jam" : a.jam_mulai + "–" + a.jam_selesai}</span>
       <span class="chip">📝 ${a.hari_ini} hari ini</span>
@@ -598,6 +618,17 @@ function setJam(sel, a){
   if (![...sel.options].some(o => o.value === v)) sel.insertAdjacentHTML("beforeend", `<option value="${v}">${a.jam_mulai}–${a.jam_selesai}</option>`);
   sel.value = v;
 }
+function setTema(id, val){
+  const on = (val || "").split(",").map(x => x.trim());
+  document.querySelectorAll("#" + id + " [data-tema]").forEach(b => b.classList.toggle("on", on.includes(b.dataset.tema)));
+}
+function getTema(id){
+  return [...document.querySelectorAll("#" + id + " [data-tema].on")].map(b => b.dataset.tema).join(",");
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-tema]"); if (b) { e.preventDefault(); b.classList.toggle("on"); }
+});
+
 function setInt(sel, v){
   if (![...sel.options].some(o => +o.value === +v)) sel.insertAdjacentHTML("beforeend", `<option value="${v}">${v} menit</option>`);
   sel.value = String(v);
@@ -686,6 +717,7 @@ document.addEventListener("click", async e => {
     $("e_title").textContent = "Ubah " + a.nama; $("e_nama").value = a.nama; $("e_kw").value = a.keyword || ""; $("e_token").value = "";
     setInt($("e_int"), a.interval_menit); setJam($("e_jam"), a);
     $("e_aktif").checked = !!a.aktif; $("e_tren").checked = !!a.ikut_tren; $("e_kom").checked = !!a.reply_affiliate;
+    $("e_konten").value = a.konten || "berita"; setTema("e_tema", a.tema_cerita || "");
     updEst(); return openSheet("edit");
   }
   if (d.act === "newreport") {
@@ -707,7 +739,7 @@ document.addEventListener("click", async e => {
 $("saveAdd").addEventListener("click", e => busy(e.currentTarget, async () => {
   if (!$("f_token").value.trim()) throw new Error("Token belum diisi");
   const r = await api("/api/accounts", {token: $("f_token").value.trim(), nama: $("f_nama").value, keyword: $("f_kw").value,
-    interval_menit: $("f_int").value, ...jamValue($("f_jam"))});
+    interval_menit: $("f_int").value, ...jamValue($("f_jam")), konten: $("f_konten").value, tema_cerita: getTema("f_tema")});
   ["f_token","f_nama","f_kw"].forEach(i => $(i).value = "");
   closeSheets(); toast("✅ @" + r.username + " tersambung!"); await load(); go("akun");
 }));
@@ -721,7 +753,8 @@ function updEst(){ const j = jamValue($("e_jam")); $("e_est").innerHTML = estima
 $("saveEdit").addEventListener("click", e => busy(e.currentTarget, async () => {
   await api("/api/accounts/" + editId, {nama: $("e_nama").value, keyword: $("e_kw").value, interval_menit: $("e_int").value,
     token: $("e_token").value.trim(), ...jamValue($("e_jam")),
-    aktif: $("e_aktif").checked ? 1 : 0, ikut_tren: $("e_tren").checked ? 1 : 0, reply_affiliate: $("e_kom").checked ? 1 : 0});
+    aktif: $("e_aktif").checked ? 1 : 0, ikut_tren: $("e_tren").checked ? 1 : 0, reply_affiliate: $("e_kom").checked ? 1 : 0,
+    konten: $("e_konten").value, tema_cerita: getTema("e_tema")});
   closeSheets(); toast("✅ Perubahan disimpan"); load();
 }));
 $("delAcc").addEventListener("click", () => {
