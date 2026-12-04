@@ -112,6 +112,9 @@ h2{font-size:22px;margin:22px 0 4px;font-weight:800}
 .keys{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
 .est{margin-top:10px;padding:10px 12px;border-radius:12px;background:rgba(109,77,255,.12);font-size:13px}
 
+#sh_kw{flex:1;width:100%;background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:13px;font-size:16px;outline:none;color:var(--text)}
+#sh_kw:focus{border-color:var(--a1)}
+
 /* bottom nav */
 .nav{position:fixed;left:0;right:0;bottom:0;z-index:30;background:rgba(17,17,28,.92);backdrop-filter:blur(16px);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
 .nav .wrap{display:grid;grid-template-columns:repeat(5,1fr);height:68px;padding:0 4px}
@@ -189,14 +192,21 @@ details.guide summary::after{content:" ▾";color:var(--mute)}
     <!-- AKUN -->
     <section id="p-akun" class="page hide">
       <h2>Akun Threads</h2><p class="sub">Atur topik, jadwal, dan status tiap akun.</p>
-      <button class="btn" data-open="add">➕ Tambah akun Threads</button>
+      <div id="connectBox"></div>
+      <button class="btn ghost" data-open="add" style="margin-top:10px">🔑 Tempel token manual</button>
       <div id="accList" style="margin-top:14px"></div>
     </section>
     <!-- AFFILIATE -->
     <section id="p-link" class="page hide">
       <h2>Link Affiliate</h2><p class="sub">Dipasang otomatis di kolom komentar. Yang paling jarang dipakai dipilih lebih dulu.</p>
-      <button class="btn" data-open="link">➕ Tambah link affiliate</button>
-      <div id="linkList" class="card" style="margin-top:14px"></div>
+      <button class="btn ghost" data-open="link">➕ Tambah link manual</button>
+      <div class="card" style="margin-top:14px">
+        <b>🛍️ Produk laris Shopee</b>
+        <p class="sub" style="margin:4px 0 10px">Cari produk terlaris / komisi tertinggi, lalu tambahkan dengan sekali tekan. Link affiliate dibuat otomatis.</p>
+        <div id="shopeeBox"></div>
+      </div>
+      <div class="label">Daftar link</div>
+      <div id="linkList" class="card"></div>
     </section>
     <!-- ATUR -->
     <section id="p-atur" class="page hide"></section>
@@ -466,6 +476,15 @@ function renderAtur(){
       <p class="sub" style="margin:8px 0">Kalau dimatikan, bot tetap jalan dengan cara biasa (tanpa AI).</p>
     </div>
 
+    <div class="label">🛍️ Produk laris Shopee</div>
+    <div class="card" style="padding:4px 16px">
+      <div class="set-row"><div class="t"><b>API Shopee Affiliate</b><small>SHOPEE_APP_ID & SHOPEE_APP_SECRET di Railway</small></div>
+        <span class="chip">${G.shopee_key ? "✅ Tersambung" : "❌ Belum diisi"}</span></div>
+      ${toggle("shopee_aktif")}${toggle("shopee_urut_komisi")}
+      ${stepper("shopee_per_akun", 1)}${stepper("shopee_min_komisi", 1, "%")}${stepper("shopee_max_link", 1)}
+      <p class="sub" style="margin:8px 0">Dicari otomatis tiap 6 jam sesuai topik tiap akun. Link lama dinonaktifkan kalau melebihi batas.</p>
+    </div>
+
     <div class="label">🔔 Notifikasi Telegram</div>
     <div class="card" style="padding:4px 16px">
       ${toggle("notif_sukses")}${toggle("notif_gagal")}${toggle("notif_tren")}${toggle("notif_bug")}${toggle("notif_harian")}
@@ -496,16 +515,55 @@ function saveSetting(name, value){
   }, 400);
 }
 
+let SH = {items: [], kw: "", sort: "sales", loading: false, err: ""};
+function renderShopee(){
+  const box = $("shopeeBox"); if (!box) return;
+  if (!G.shopee_key) { box.innerHTML = `<div class="sub">⚠️ Isi <b>SHOPEE_APP_ID</b> dan <b>SHOPEE_APP_SECRET</b> di Railway → Variables (dari affiliate.shopee.co.id → Open API).</div>`; return; }
+  const accOpt = `<option value="">🌐 Semua akun</option>` + S.accounts.map(a => `<option value="${a.id}">👤 ${esc(a.nama)}</option>`).join("");
+  box.innerHTML = `
+    <div class="row" style="flex-wrap:nowrap"><input id="sh_kw" placeholder="kata kunci, mis. earbuds" value="${esc(SH.kw)}">
+      <button class="btn" data-act="shcari" style="width:auto;padding:12px 16px">🔍</button></div>
+    <div class="chips2"><button data-shsort="sales" class="${SH.sort === "sales" ? "on" : ""}">🔥 Terlaris</button>
+      <button data-shsort="komisi" class="${SH.sort === "komisi" ? "on" : ""}">💰 Komisi tertinggi</button></div>
+    <div class="field" style="margin-top:10px"><label>Tambahkan ke akun</label><select id="sh_acc">${accOpt}</select></div>
+    ${SH.loading ? `<p class="sub">Mencari…</p>` : SH.err ? `<p class="err">${esc(SH.err)}</p>` : ""}
+    ${SH.items.map((p, i) => `<div class="list-item"><div class="li-ic">🛍️</div>
+      <div class="li-body"><b style="white-space:normal">${esc(p.nama)}</b>
+      <small>terjual ${p.sales} · komisi ${p.komisi}%${p.harga ? " · Rp" + Number(p.harga).toLocaleString("id-ID") : ""}${p.toko ? " · " + esc(p.toko) : ""}</small></div>
+      <button class="li-del" data-shadd="${i}" aria-label="Tambah">${p.added ? "✅" : "➕"}</button></div>`).join("")}
+    <button class="btn ghost" data-act="shauto" style="margin-top:12px">⚡ Isi otomatis semua akun sesuai topik</button>`;
+}
+
+function renderConnect(){
+  const box = $("connectBox"); if (!box) return;
+  if (G.oauth_ready) {
+    box.innerHTML = `<a class="btn" href="/auth/threads" style="text-decoration:none">🔗 Hubungkan akun Threads</a>
+      <p class="sub" style="margin:8px 0 0">Login Threads → Izinkan → akun langsung tersambung. Tanpa salin token.</p>`;
+  } else {
+    box.innerHTML = `<div class="card" style="border-color:rgba(255,192,77,.4)">
+      <b>🔗 Aktifkan tombol "Hubungkan Threads"</b>
+      <ol class="steps" style="margin:10px 0 0">
+        <li>Meta Developer → <b>Sheanbot → Kasus penggunaan → Sesuaikan → Pengaturan</b>. Salin <b>ID aplikasi Threads</b> &amp; <b>Rahasia aplikasi Threads</b>.</li>
+        <li>Railway → Variables: isi <b>THREADS_APP_ID</b> dan <b>THREADS_APP_SECRET</b>.</li>
+        <li>Di Meta, kolom <b>URL Callback Alihkan</b> isi alamat ini, tekan Enter, lalu Simpan:<br>
+          <code style="font-size:12px;word-break:break-all">${esc(G.redirect_uri || "")}</code>
+          <button class="btn ghost" data-act="copyredir" style="margin-top:8px;padding:10px">📋 Salin alamat</button></li>
+      </ol></div>`;
+  }
+}
+
 function render(){
   renderHome();
+  renderConnect();
+  renderShopee();
   if (G.settings && G.settings.max_post_per_hari) renderAtur();
   $("accList").innerHTML = S.accounts.map(accCard).join("") ||
     `<div class="empty"><div class="big">👤</div><b>Belum ada akun</b>Tekan tombol di atas lalu tempel token akun Threads kamu.</div>`;
   const names = Object.fromEntries(S.accounts.map(a => [a.id, a.nama]));
-  $("linkList").innerHTML = S.links.map(l => `<div class="list-item">
-      <div class="li-ic">🛒</div>
+  $("linkList").innerHTML = S.links.map(l => `<div class="list-item" style="${l.aktif ? "" : "opacity:.45"}">
+      <div class="li-ic">${l.sumber === "shopee" ? "🛍️" : "🛒"}</div>
       <div class="li-body"><b>${esc(l.nama)}</b><small>${esc(l.url)}</small>
-      <small>${l.account_id ? "👤 " + esc(names[l.account_id] || "akun " + l.account_id) : "🌐 semua akun"} · dipakai ${l.dipakai}x</small></div>
+      <small>${l.account_id ? "👤 " + esc(names[l.account_id] || "akun " + l.account_id) : "🌐 semua akun"} · dipakai ${l.dipakai}x${l.sumber === "shopee" ? ` · terjual ${l.sales} · komisi ${l.komisi}%` : ""}${l.aktif ? "" : " · nonaktif"}</small></div>
       <button class="li-del" data-dellink="${l.id}" aria-label="Hapus">🗑</button></div>`).join("")
     || emptyRow("🛒","Belum ada link","Tambahkan link produk affiliate kamu.");
   $("logList").innerHTML = S.posts.map(logRow).join("") || emptyRow("📭","Belum ada posting","Riwayat posting akan muncul di sini.");
@@ -571,6 +629,23 @@ document.addEventListener("click", async e => {
   }
   if (d.toggle) { const on = t.checked; await api("/api/accounts/" + d.toggle, {aktif: on ? 1 : 0}); toast(on ? "🟢 Akun dinyalakan" : "⚪ Akun dimatikan"); return load(); }
   if (d.post) { await api(`/api/accounts/${d.post}/post`, {}); toast("🚀 Sedang memposting… cek Riwayat 1–2 menit lagi"); return setTimeout(load, 90000); }
+  if (d.act === "copyredir") {
+    try { await navigator.clipboard.writeText(G.redirect_uri); toast("✅ Alamat tersalin"); } catch(e) { toast("Tekan lama alamatnya lalu Salin"); }
+    return;
+  }
+  if (d.act === "shcari") {
+    SH.kw = $("sh_kw").value.trim(); SH.loading = true; SH.err = ""; renderShopee();
+    try { SH.items = await api(`/api/shopee?kw=${encodeURIComponent(SH.kw)}&sort=${SH.sort}`); } catch(err) { SH.err = err.message; SH.items = []; }
+    SH.loading = false; return renderShopee();
+  }
+  if (d.shsort) { SH.sort = d.shsort; SH.kw = ($("sh_kw") || {}).value || SH.kw; renderShopee(); return document.querySelector("[data-act=shcari]").click(); }
+  if (d.shadd !== undefined) {
+    const it = SH.items[+d.shadd]; if (it.added) return;
+    try { await api("/api/shopee/add", {item: it, account_id: $("sh_acc").value}); it.added = true; toast("✅ Ditambahkan ke link affiliate"); load(); renderShopee(); }
+    catch(err) { toast("⚠️ " + err.message); }
+    return;
+  }
+  if (d.act === "shauto") { const r = await api("/api/shopee/run", {}); toast("🛍️ " + r.msg); setTimeout(load, 20000); return; }
   if (d.step) {
     const st = G.settings[d.step]; const nv = Math.max(st.min, Math.min(st.max, st.value + Number(d.d)));
     $("v_" + d.step).textContent = nv; return saveSetting(d.step, nv);
@@ -630,6 +705,7 @@ $("saveAdd").addEventListener("click", e => busy(e.currentTarget, async () => {
   ["f_token","f_nama","f_kw"].forEach(i => $(i).value = "");
   closeSheets(); toast("✅ @" + r.username + " tersambung!"); await load(); go("akun");
 }));
+document.addEventListener("input", e => { if (e.target.id === "sh_kw") SH.kw = e.target.value; });
 document.addEventListener("change", e => {
   if (e.target.id === "jamLaporan") saveSetting("jam_laporan", Number(e.target.value));
   if (["e_int", "e_jam"].includes(e.target.id)) updEst();
@@ -654,6 +730,15 @@ $("saveLink").addEventListener("click", e => busy(e.currentTarget, async () => {
 $("c_yes").addEventListener("click", e => busy(e.currentTarget, async () => { const fn = confirmFn; closeSheets(); if (fn) await fn(); }));
 
 fillSelects();
+(() => {
+  const q = new URLSearchParams(location.search), o = q.get("oauth");
+  if (!o) return;
+  const pesan = {ok: "✅ @" + (q.get("u") || "") + " berhasil tersambung!", batal: "Login Threads dibatalkan",
+    gagal: "⚠️ Gagal menghubungkan" + (q.get("msg") ? ": " + q.get("msg") : "") , nokey: "⚠️ Isi THREADS_APP_ID & THREADS_APP_SECRET di Railway dulu",
+    login: "Login dashboard dulu, lalu tekan Hubungkan lagi"}[o];
+  history.replaceState(null, "", "/");
+  setTimeout(() => { toast(pesan || o); if (o === "ok") go("akun"); }, 600);
+})();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 load().then(() => { if ($("appView").classList.contains("hide")) showLogin(); });
 setInterval(() => { if (!$("appView").classList.contains("hide") && !document.querySelector(".sheet.on")) load(); }, 60000);
