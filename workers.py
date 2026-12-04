@@ -1,7 +1,7 @@
 """Penjadwal bot.
 
 ⚙️ MESIN OTOMATIS (konten, jalan sendiri):
-   posting berita + komentar susulan · ikut tren viral · laporan harian + cadangan + bersih-bersih
+   posting berita + komentar susulan · ikut tren viral · produk laris Shopee · laporan harian + cadangan + bersih-bersih
 
 🐞 10 PEKERJA PEMANTAU BUG (khusus mencari & memperbaiki masalah):
    1 Penjaga Token · 2 Satpam Posting · 3 Pemeriksa AI · 4 Pemeriksa Sumber Berita · 5 Pemeriksa Telegram
@@ -26,6 +26,7 @@ import config
 import db
 import news
 import settings
+import shopee
 import threads_api
 import worker
 
@@ -270,6 +271,38 @@ def m_tren():
     return teks + ("; " + "; ".join(catatan) if catatan else "")
 
 
+@job("shopee", "🛍️", "Produk Laris Shopee", "Mencari produk Shopee terlaris sesuai topik akun & menambah link affiliate otomatis", "mesin", every=6 * 3600)
+def m_shopee():
+    if not settings.get("shopee_aktif"):
+        return "Dimatikan di ⚙️ Atur"
+    if not shopee.available():
+        return "Belum ada SHOPEE_APP_ID / SHOPEE_APP_SECRET"
+    per_akun, min_kom = settings.get("shopee_per_akun"), settings.get("shopee_min_komisi")
+    urut = shopee.SORT_KOMISI if settings.get("shopee_urut_komisi") else shopee.SORT_SALES
+    total, ringkas, cache = 0, [], {}
+    for acc in db.list_accounts():
+        if not acc["aktif"]:
+            continue
+        kw = acc["keyword"] if acc["keyword"] and not acc["keyword"].startswith("http") else ""
+        if kw not in cache:
+            cache[kw] = shopee.cari_produk(kw, urut, limit=40)
+        sudah = db.shopee_item_ids(acc["id"])
+        baru = [p for p in cache[kw] if p["item_id"] not in sudah and p["komisi"] >= min_kom and p["offer_link"]][:per_akun]
+        for p in baru:
+            link = shopee.short_link(p["offer_link"], f"akun{acc['id']}")
+            nama = p["nama"][:80]
+            db.add_link(nama, link, acc["id"], "shopee", p["item_id"], p["sales"], p["komisi"], str(p["harga"]))
+        lama = db.rapikan_shopee(acc["id"], settings.get("shopee_max_link"))
+        if baru:
+            total += len(baru)
+            ringkas.append(f"• {acc['nama']} ({kw or 'terlaris'}): +{len(baru)} produk"
+                           + (f", {lama} link lama dinonaktifkan" if lama else "")
+                           + "".join(f"\n   🛍️ {p['nama'][:45]} · terjual {p['sales']} · komisi {p['komisi']}%" for p in baru[:3]))
+    if total:
+        worker.notify_cat("tren", "🛍️ Produk laris Shopee ditambahkan:\n" + "\n".join(ringkas))
+    return f"{total} produk laris baru ditambahkan" if total else "Tidak ada produk baru yang memenuhi syarat"
+
+
 @job("harian", "📊", "Laporan & Perawatan Harian", "Laporan harian ke Telegram, cadangan data, bersih-bersih riwayat lama", "mesin", at_hour=lambda: settings.get("jam_laporan"))
 def m_harian():
     hasil = [_cadangan(), _bersih()]
@@ -432,7 +465,7 @@ def b_website():
     return " · ".join(hasil)
 
 
-@job("b_link", "🔗", "Pemeriksa Link Affiliate", "Mematikan link affiliate yang produknya sudah hilang (404)", "pekerja", every=12 * 3600)
+@job("b_link", "🔗", "Pemeriksa Link Affiliate", "Mematikan link yang produknya hilang (404) & mengecek API Shopee", "pekerja", every=12 * 3600)
 def b_link():
     rusak = []
     links = [l for l in db.list_links() if l["aktif"]]
@@ -447,6 +480,11 @@ def b_link():
             pass  # lambat / diblok -> jangan dianggap rusak
     for l in rusak:
         db.run("UPDATE links SET aktif=0 WHERE id=?", (l["id"],))
+    if shopee.available():
+        try:
+            shopee.tes()
+        except shopee.ShopeeError as e:
+            raise Masalah(f"API Shopee Affiliate error: {e}\nCek SHOPEE_APP_ID / SHOPEE_APP_SECRET di Railway → Variables.")
     if rusak:
         raise Masalah("Link tidak bisa dibuka lagi (dinonaktifkan):\n" + "\n".join(f"• {l['nama']}" for l in rusak)
                       + "\nGanti dengan link produk baru di 🛒 Link Affiliate.")
@@ -552,6 +590,8 @@ def konteks_laporan():
     L += ["", f"LINK AFFILIATE: {sum(1 for l in links if l['aktif'])} aktif, {sum(1 for l in links if not l['aktif'])} nonaktif"]
     for l in links[:15]:
         L.append(f"- {l['nama']}: {'aktif' if l['aktif'] else 'NONAKTIF'}, dipakai {l['dipakai']}x")
+    L += ["", f"SHOPEE AFFILIATE API: {'ada' if shopee.available() else 'KOSONG'}, "
+               f"link Shopee aktif {sum(1 for l in links if l.get('sumber') == 'shopee' and l['aktif'])}"]
     L += ["", "API KEY AI: " + ", ".join(f"{v['nama']} {'ada' if ai.available(k) else 'KOSONG'}" for k, v in ai.PROVIDERS.items())]
     for t in ai.TUGAS:
         st = json.loads(db.get_setting("w_ai_" + t, "{}") or "{}")

@@ -11,6 +11,7 @@ import config
 import db
 import news
 import settings
+import shopee
 import worker
 import workers
 
@@ -231,12 +232,15 @@ def _links_view():
     names = {a["id"]: a["nama"] for a in db.list_accounts()}
     if rows:
         text = "🛒 *Link Affiliate*\n\n" + "\n".join(
-            f"{i + 1}. {l['nama']} · {'🌐 semua akun' if l['account_id'] is None else '👤 ' + names.get(l['account_id'], '?')}"
-            f" · dipakai {l['dipakai']}x" for i, l in enumerate(rows))
+            f"{i + 1}. {'🛍️ ' if l.get('sumber') == 'shopee' else ''}{l['nama'][:50]}{'' if l['aktif'] else ' (nonaktif)'} · "
+            f"{'🌐 semua akun' if l['account_id'] is None else '👤 ' + names.get(l['account_id'], '?')}"
+            + (f" · terjual {l['sales']} · komisi {l['komisi']:g}%" if l.get('sumber') == 'shopee' else "")
+            + f" · dipakai {l['dipakai']}x" for i, l in enumerate(rows[:30]))
     else:
         text = "🛒 *Link Affiliate*\n\n📭 Belum ada link. Tekan ➕ untuk menambah."
     kb = [[{"text": f"🗑 Hapus {i + 1}. {l['nama'][:25]}", "callback_data": f"dellink:{l['id']}"}] for i, l in enumerate(rows[:15])]
-    kb.insert(0, [{"text": "➕ Tambah link", "callback_data": "addlink"}])
+    kb.insert(0, [{"text": "➕ Tambah link", "callback_data": "addlink"},
+                  {"text": "🛍️ Cari produk laris Shopee", "callback_data": "shopee"}])
     kb.append([{"text": "❌ Tutup", "callback_data": "close"}])
     return text, {"inline_keyboard": kb}
 
@@ -444,6 +448,15 @@ def handle_callback(cq):
     elif action == "laporan":
         threading.Thread(target=workers.kirim_laporan, daemon=True).start()
         edit(chat_id, msg_id, "📋 Menyusun laporan... file dikirim sebentar lagi.")
+    elif action == "shopee":
+        if not shopee.available():
+            toast = "Isi SHOPEE_APP_ID & SHOPEE_APP_SECRET dulu"
+            send(chat_id, "🛍️ Fitur produk laris Shopee butuh API Shopee Affiliate.\n\nIsi di Railway → Variables:\n"
+                          "• SHOPEE_APP_ID\n• SHOPEE_APP_SECRET\n\n(dari affiliate.shopee.co.id → Open API)")
+        else:
+            workers.run("shopee", manual=True)
+            toast = "🛍️ Mencari produk laris…"
+            edit(chat_id, msg_id, "🛍️ Mencari produk laris Shopee sesuai topik tiap akun… hasilnya dikirim sebentar lagi.")
     elif action == "dellink":
         db.delete_link(int(val))
         toast = "🗑 Link dihapus"

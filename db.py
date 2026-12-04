@@ -68,6 +68,11 @@ def init():
         cols = {r[1] for r in c.execute("PRAGMA table_info(accounts)")}
         if "ikut_tren" not in cols:  # tambahan fitur Pemburu Tren
             c.execute("ALTER TABLE accounts ADD COLUMN ikut_tren INTEGER DEFAULT 1")
+        lcols = {r[1] for r in c.execute("PRAGMA table_info(links)")}
+        for col, typ in (("sumber", "TEXT DEFAULT 'manual'"), ("item_id", "TEXT DEFAULT ''"), ("sales", "INTEGER DEFAULT 0"),
+                         ("komisi", "REAL DEFAULT 0"), ("harga", "TEXT DEFAULT ''"), ("created_at", "INTEGER DEFAULT 0")):
+            if col not in lcols:  # tambahan fitur Produk Laris Shopee
+                c.execute(f"ALTER TABLE links ADD COLUMN {col} {typ}")
 
 
 def q(sql, args=(), one=False):
@@ -150,8 +155,23 @@ def list_links():
     return q("SELECT * FROM links ORDER BY id DESC")
 
 
-def add_link(nama, url, account_id=None):
-    return run("INSERT INTO links(account_id, nama, url) VALUES(?,?,?)", (account_id, nama, url))
+def add_link(nama, url, account_id=None, sumber="manual", item_id="", sales=0, komisi=0, harga=""):
+    return run("""INSERT INTO links(account_id, nama, url, sumber, item_id, sales, komisi, harga, created_at)
+                  VALUES(?,?,?,?,?,?,?,?,?)""",
+               (account_id, nama, url, sumber, item_id, sales, komisi, harga, int(time.time())))
+
+
+def shopee_item_ids(account_id):
+    return {r["item_id"] for r in q("SELECT item_id FROM links WHERE sumber='shopee' AND (account_id=? OR account_id IS NULL)",
+                                    (account_id,))}
+
+
+def rapikan_shopee(account_id, maks):
+    """Nonaktifkan link Shopee otomatis paling lama kalau jumlah link aktif akun ini melebihi batas."""
+    rows = q("""SELECT id FROM links WHERE sumber='shopee' AND aktif=1 AND account_id=? ORDER BY created_at DESC, id DESC""", (account_id,))
+    for r in rows[maks:]:
+        run("UPDATE links SET aktif=0 WHERE id=?", (r["id"],))
+    return max(0, len(rows) - maks)
 
 
 def delete_link(link_id):
