@@ -538,7 +538,13 @@ function renderConnect(){
   const box = $("connectBox"); if (!box) return;
   if (G.oauth_ready) {
     box.innerHTML = `<a class="btn" href="/auth/threads" style="text-decoration:none">🔗 Hubungkan akun Threads</a>
-      <p class="sub" style="margin:8px 0 0">Login Threads → Izinkan → akun langsung tersambung. Tanpa salin token.</p>`;
+      <p class="sub" style="margin:8px 0 0">Login Threads → Izinkan → akun langsung tersambung. Tanpa salin token.</p>
+      ${G.invite_url ? `<div class="card" style="margin-top:12px"><b>👥 Link undangan teman</b>
+        <p class="sub" style="margin:6px 0 8px">Kirim link ini ke teman. Mereka cukup buka, login Threads, lalu Izinkan — akunnya langsung masuk ke bot (tanpa password dashboard). Akun teman harus sudah jadi Penguji Threads.</p>
+        <code style="font-size:12px;word-break:break-all">${esc(G.invite_url)}</code>
+        <button class="btn ghost" id="copyInvite" style="margin-top:8px;padding:10px">📋 Salin link undangan</button></div>` : ""}`;
+    const ci = $("copyInvite");
+    if (ci) ci.onclick = () => navigator.clipboard.writeText(G.invite_url).then(() => { ci.textContent = "✅ Tersalin"; });
   } else {
     box.innerHTML = `<div class="card" style="border-color:rgba(255,192,77,.4)">
       <b>🔗 Aktifkan tombol "Hubungkan Threads"</b>
