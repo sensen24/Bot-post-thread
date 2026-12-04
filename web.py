@@ -21,6 +21,19 @@ STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 TYPES = {".html": "text/html; charset=utf-8", ".json": "application/manifest+json",
          ".js": "application/javascript", ".svg": "image/svg+xml", ".png": "image/png"}
 SESSION = hmac.new(config.SECRET_KEY.encode(), b"admin-session", hashlib.sha256).hexdigest()
+# Kode link undangan teman (berubah kalau SECRET_KEY / ADMIN_PASSWORD diganti)
+INVITE = hmac.new(config.SECRET_KEY.encode(), b"undang-teman", hashlib.sha256).hexdigest()[:12]
+
+UNDANG_HTML = """<!doctype html><html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>AutoPost Bot</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0d0d14;color:#fff;
+font-family:-apple-system,system-ui,sans-serif;padding:20px;box-sizing:border-box}
+.c{max-width:420px;width:100%;background:linear-gradient(135deg,#6d4aff,#c05bd6);border-radius:24px;padding:28px}
+h1{margin:0 0 8px;font-size:26px}p{opacity:.9;line-height:1.5}
+a.b{display:block;text-align:center;background:#fff;color:#4b2bd1;font-weight:700;padding:16px;border-radius:14px;
+text-decoration:none;margin-top:18px;font-size:17px}small{display:block;margin-top:14px;opacity:.8}</style></head>
+<body><div class="c">__ISI__</div></body></html>"""
+
 _fails = {}  # anti tebak password
 
 
@@ -88,36 +101,68 @@ class Handler(BaseHTTPRequestHandler):
         base = config.DASHBOARD_URL or f"https://{host}"
         return base.rstrip("/") + "/auth/threads/callback"
 
-    def _state(self, ts):
-        return f"{ts}." + hmac.new(config.SECRET_KEY.encode(), f"oauth{ts}".encode(), hashlib.sha256).hexdigest()[:24]
+    def _state(self, ts, mode="a"):
+        # mode a = dari dashboard admin, mode t = dari link undangan teman
+        return f"{ts}.{mode}." + hmac.new(config.SECRET_KEY.encode(), f"oauth{ts}{mode}".encode(), hashlib.sha256).hexdigest()[:24]
+
+    def _page(self, isi, code=200):
+        self._send(code, UNDANG_HTML.replace("__ISI__", isi).encode(), "text/html; charset=utf-8")
+
+    def _qs(self):
+        return urllib.parse.parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
 
     def _oauth_start(self):
-        if not self._authed():
+        teman = hmac.compare_digest((self._qs().get("k") or [""])[0], INVITE)
+        if not teman and not self._authed():
             return self._redirect("/?oauth=login")
         if not (config.THREADS_APP_ID and config.THREADS_APP_SECRET):
-            return self._redirect("/?oauth=nokey")
-        self._redirect(threads_api.oauth_url(config.THREADS_APP_ID, self._redirect_uri(), self._state(int(time.time()))))
+            return self._page("<h1>Belum siap</h1><p>Pemilik bot belum mengaktifkan fitur ini.</p>") if teman \
+                else self._redirect("/?oauth=nokey")
+        state = self._state(int(time.time()), "t" if teman else "a")
+        self._redirect(threads_api.oauth_url(config.THREADS_APP_ID, self._redirect_uri(), state))
+
+    def _undang(self, key):
+        if not hmac.compare_digest(key, INVITE):
+            return self._page("<h1>Link tidak berlaku</h1><p>Minta link baru ke pemilik bot.</p>", 404)
+        self._page(f"""<h1>🚀 AutoPost Bot</h1>
+<p>Kamu diundang menghubungkan akun <b>Threads</b> ke AutoPost Bot. Setelah tersambung, akunmu otomatis
+memposting berita terbaru.</p>
+<p>1. Pastikan di browser ini kamu login Threads dengan akun yang mau disambungkan.<br>
+2. Tekan tombol di bawah, lalu <b>Izinkan</b>.</p>
+<a class="b" href="/auth/threads?k={INVITE}">🔗 Hubungkan akun Threads</a>
+<small>Kamu bisa memutus akses kapan saja di Threads → Pengaturan → Akun → Izin situs web.</small>""")
 
     def _oauth_callback(self):
         qs = urllib.parse.parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
         code, state = (qs.get("code") or [""])[0], (qs.get("state") or [""])[0]
+        parts = state.split(".")
+        ts, mode = parts[0], (parts[1] if len(parts) == 3 else "a")
+        teman = mode == "t"
         if qs.get("error"):
-            return self._redirect("/?oauth=batal")
-        ts = state.split(".")[0]
-        if not code or not ts.isdigit() or not hmac.compare_digest(state, self._state(int(ts))) or time.time() - int(ts) > 1800:
-            return self._redirect("/?oauth=gagal")
+            return self._page("<h1>Dibatalkan</h1><p>Akun tidak jadi disambungkan.</p>") if teman else self._redirect("/?oauth=batal")
+        if not code or not ts.isdigit() or not hmac.compare_digest(state, self._state(int(ts), mode)) or time.time() - int(ts) > 1800:
+            return self._page("<h1>Gagal</h1><p>Link kedaluwarsa. Buka lagi link undangannya.</p>") if teman \
+                else self._redirect("/?oauth=gagal")
         try:
             token, _ = threads_api.oauth_exchange(config.THREADS_APP_ID, config.THREADS_APP_SECRET, self._redirect_uri(), code)
             me = threads_api.get_me(token)
         except threads_api.ThreadsError as e:
             db.log_error("Hubungkan Threads", e)
+            if teman:
+                return self._page("<h1>Gagal menyambung</h1><p>Akun Threads kamu mungkin belum terdaftar sebagai "
+                                  "penguji. Hubungi pemilik bot.</p><small>" + urllib.parse.quote(str(e)[:150]) + "</small>")
             return self._redirect("/?oauth=gagal&msg=" + urllib.parse.quote(str(e)[:150]))
         ada = next((a for a in db.list_accounts() if a["user_id"] == me.get("id")), None)
         if ada:  # akun sudah ada -> cukup perbarui token
             db.update_account(ada["id"], token=token, username=me.get("username"), token_updated_at=int(time.time()), aktif=1)
         else:
             db.add_account(nama=me.get("username", "Akun Threads"), token=token, username=me.get("username"), user_id=me.get("id"))
-        worker.notify(f"🔗 Akun @{me.get('username')} berhasil dihubungkan lewat dashboard ✅")
+        lewat = "link undangan teman" if teman else "dashboard"
+        worker.notify(f"🔗 Akun @{me.get('username')} berhasil dihubungkan lewat {lewat} ✅")
+        if teman:
+            u = (me.get("username") or "").replace("<", "")
+            return self._page(f"<h1>✅ Berhasil!</h1><p>Akun <b>@{u}</b> sudah tersambung ke AutoPost Bot. "
+                              "Kamu boleh menutup halaman ini.</p>")
         self._redirect("/?oauth=ok&u=" + urllib.parse.quote(me.get("username", "")))
 
     # ---------- routing ----------
@@ -131,6 +176,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._oauth_start()
         if p == "/auth/threads/callback":
             return self._oauth_callback()
+        if p.startswith("/undang/"):
+            return self._undang(p.split("/")[2] if len(p.split("/")) > 2 else "")
         if p == "/health":
             return self._send(200, {"ok": True})
         if not self._authed():
@@ -153,7 +200,8 @@ class Handler(BaseHTTPRequestHandler):
                                     "ai_keys": {k: ai.available(k) for k in ai.PROVIDERS},
                                     "shopee_key": shopee.available(),
                                     "oauth_ready": bool(config.THREADS_APP_ID and config.THREADS_APP_SECRET),
-                                    "redirect_uri": self._redirect_uri()})
+                                    "redirect_uri": self._redirect_uri(),
+                                    "invite_url": self._redirect_uri().replace("/auth/threads/callback", "/undang/" + INVITE)})
         if p == "/api/shopee":
             qs = dict(x.split("=", 1) for x in (self.path.split("?", 1)[1] if "?" in self.path else "").split("&") if "=" in x)
             kw = urllib.parse.unquote_plus(qs.get("kw", ""))

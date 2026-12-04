@@ -51,12 +51,14 @@ Tekan tombol di bawah layar:
 
 ☰ Semua perintah juga ada di tombol *Menu* di kiri kolom ketik.
 📱 /app membuka dashboard langsung di Telegram.
+👥 /undang membuat link supaya teman bisa menyambungkan akun Threads-nya sendiri.
 ➕ Tambah akun Threads lewat dashboard."""
 
 # Tombol ☰ Menu di kiri kolom ketik (setMyCommands)
 COMMANDS = [
     ("start", "🏠 Menu utama"),
     ("status", "📊 Status semua akun"),
+    ("undang", "👥 Link undangan teman"),
     ("post", "🚀 Posting sekarang"),
     ("berita", "📰 Intip berita berikutnya"),
     ("log", "📜 Riwayat posting"),
@@ -325,6 +327,14 @@ def handle_text(chat_id, text):
         return _welcome(chat_id)
     if cmd in ("/help", "/bantuan") or text == B_HELP:
         return send(chat_id, HELP)
+    if cmd == "/undang":
+        if not config.DASHBOARD_URL:
+            return send(chat_id, "⚠️ Alamat dashboard belum diketahui. Isi variabel DASHBOARD_URL di Railway.")
+        import hashlib, hmac
+        kode = hmac.new(config.SECRET_KEY.encode(), b"undang-teman", hashlib.sha256).hexdigest()[:12]
+        return send(chat_id, "👥 Link undangan teman (kirim ke teman, mereka cukup login Threads lalu Izinkan):\n\n"
+                    + config.DASHBOARD_URL.rstrip("/") + "/undang/" + kode
+                    + "\n\nAkun teman harus sudah jadi Penguji Threads di app Meta.")
     if cmd == "/app":
         if not config.DASHBOARD_URL:
             return send(chat_id, "⚠️ Alamat dashboard belum diketahui. Isi variabel DASHBOARD_URL di Railway.")
