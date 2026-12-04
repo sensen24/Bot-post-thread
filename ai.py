@@ -36,6 +36,7 @@ TUGAS = {
     "pencocok":  ["gemini", "groq"],
     "komentar":  ["groq", "gemini"],
     "tren":      ["gemini", "groq"],
+    "cerita":    ["gemini", "groq"],
 }
 
 
@@ -220,6 +221,41 @@ def komentar_tren(teks_viral, topik=""):
     return None
 
 
+TEMA_CERITA = {
+    "romansa": "kisah cinta / PDKT / gebetan / mantan yang manis, menggoda, bikin baper dan deg-degan — sensual secara halus "
+               "(tatapan, chat tengah malam, momen canggung) TANPA adegan seks, tanpa kata vulgar, tanpa ketelanjangan",
+    "hobi": "pengalaman seru seputar hobi (memancing, motor, gaming, masak, kopi, tanaman, koleksi, olahraga) dengan detail yang terasa nyata",
+    "horor": "kisah seram / mistis ala thread horor Indonesia (kos, kantor, desa, KKN) yang bikin merinding, tanpa sadis",
+    "lucu": "kejadian kocak sehari-hari yang relate (keluarga, kerja, ojol, tetangga) dengan punchline di akhir",
+    "inspirasi": "kisah perjuangan dari nol, bisnis kecil, atau titik balik hidup yang menyentuh tanpa menggurui",
+    "misteri": "kisah penuh teka-teki atau plot twist yang membuat pembaca penasaran sampai akhir",
+}
+
+
+def cerita(tema="", hindari=()):
+    """📖 Penulis cerita: buat 1 posting cerita pendek yang menarik. Return (teks, tema) atau (None, tema)."""
+    pilihan = [t.strip().lower() for t in (tema or "").split(",") if t.strip().lower() in TEMA_CERITA] or list(TEMA_CERITA)
+    t = random.choice(pilihan)
+    jangan = "\n".join("- " + h for h in hindari if h)[:1200]
+    ans, _ = ask("cerita",
+                 "Kamu penulis konten Threads berbahasa Indonesia yang ceritanya selalu ramai dibaca. Tulis SATU cerita pendek "
+                 "orang pertama (\"aku\"), gaya santai seperti curhat di Threads. Aturan:\n"
+                 "- Maksimal 460 karakter total.\n"
+                 "- Baris pertama = kalimat pembuka yang bikin penasaran (hook), maksimal 70 karakter.\n"
+                 "- Ada detail kecil yang terasa nyata dan akhir yang mengejutkan / menggantung.\n"
+                 "- Tutup dengan 1 pertanyaan pendek untuk mengajak komentar.\n"
+                 "- Boleh 1-2 emoji. Tanpa hashtag, tanpa link, tanpa menyebut nama orang asli atau merek.\n"
+                 "- Konten harus aman untuk semua umur sesuai aturan Threads: TIDAK boleh konten seksual eksplisit, vulgar, "
+                 "SARA, kekerasan sadis, atau menyinggung anak di bawah umur.\n"
+                 "Balas hanya dengan teks ceritanya.",
+                 f"Tema: {TEMA_CERITA[t]}\n" + (f"Jangan mengulang ide dari pembuka cerita sebelumnya ini:\n{jangan}" if jangan else ""),
+                 max_tokens=500)
+    if not ans or len(ans.strip()) < 60:
+        return None, t
+    teks = ans.strip().strip('"').strip()
+    return (teks if len(teks) <= 490 else teks[:487].rstrip() + "..."), t
+
+
 CONTOH = {"title": "Smartphone lipat terbaru resmi meluncur di Indonesia", "source": "Contoh", "link": ""}
 
 
@@ -240,6 +276,11 @@ def tes(task):
         if not l:
             raise AIError(json.loads(db.get_setting("w_ai_pencocok", "{}")).get("msg", "gagal"))
         return f"Untuk berita HP lipat, memilih: {l['nama']}"
+    if task == "cerita":
+        c, t = cerita()
+        if not c:
+            raise AIError(json.loads(db.get_setting("w_ai_cerita", "{}")).get("msg", "gagal"))
+        return f"Contoh cerita ({t}): {c[:200]}"
     return "Contoh komentar: " + komentar(CONTOH, {"nama": "Earbuds TWS bass", "url": "https://contoh"}).split("\n")[0]
 
 

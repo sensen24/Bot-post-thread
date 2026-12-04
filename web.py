@@ -44,6 +44,15 @@ def _int(v, default):
         return default
 
 
+def _konten(v):
+    v = str(v or "berita").lower()
+    return v if v in ("berita", "cerita", "campur") else "berita"
+
+
+def _tema(v):
+    return ",".join(t for t in (x.strip().lower() for x in str(v or "").split(",")) if t in ai.TEMA_CERITA)
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -252,6 +261,7 @@ memposting berita terbaru.</p>
                 interval_menit=max(10, _int(b.get("interval_menit"), 120)),
                 jam_mulai=_int(b.get("jam_mulai"), 6) % 24, jam_selesai=_int(b.get("jam_selesai"), 23) % 24,
             )
+            db.update_account(acc_id, konten=_konten(b.get("konten")), tema_cerita=_tema(b.get("tema_cerita")))
             return self._send(200, {"ok": True, "id": acc_id, "username": me.get("username")})
 
         if p == "/api/accounts/bulk":
@@ -288,6 +298,10 @@ memposting berita terbaru.</p>
             for k in ("interval_menit", "jam_mulai", "jam_selesai", "aktif", "reply_affiliate", "ikut_tren"):
                 if k in fields:
                     fields[k] = _int(fields[k], 0)
+            if "konten" in fields:
+                fields["konten"] = _konten(fields["konten"])
+            if "tema_cerita" in fields:
+                fields["tema_cerita"] = _tema(fields["tema_cerita"])
             if "interval_menit" in fields:
                 db.set_interval(acc_id, fields.pop("interval_menit"))
             db.update_account(acc_id, **fields)

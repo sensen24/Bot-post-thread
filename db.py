@@ -68,6 +68,10 @@ def init():
         cols = {r[1] for r in c.execute("PRAGMA table_info(accounts)")}
         if "ikut_tren" not in cols:  # tambahan fitur Pemburu Tren
             c.execute("ALTER TABLE accounts ADD COLUMN ikut_tren INTEGER DEFAULT 1")
+        if "konten" not in cols:  # tambahan fitur Cerita: 'berita' / 'cerita' / 'campur'
+            c.execute("ALTER TABLE accounts ADD COLUMN konten TEXT DEFAULT 'berita'")
+        if "tema_cerita" not in cols:
+            c.execute("ALTER TABLE accounts ADD COLUMN tema_cerita TEXT DEFAULT ''")
         lcols = {r[1] for r in c.execute("PRAGMA table_info(links)")}
         for col, typ in (("sumber", "TEXT DEFAULT 'manual'"), ("item_id", "TEXT DEFAULT ''"), ("sales", "INTEGER DEFAULT 0"),
                          ("komisi", "REAL DEFAULT 0"), ("harga", "TEXT DEFAULT ''"), ("created_at", "INTEGER DEFAULT 0")):
@@ -102,7 +106,8 @@ def is_paused():
 
 
 # ---------- akun ----------
-AKUN_EDITABLE = ["nama", "keyword", "interval_menit", "jam_mulai", "jam_selesai", "aktif", "reply_affiliate", "token", "ikut_tren"]
+AKUN_EDITABLE = ["nama", "keyword", "interval_menit", "jam_mulai", "jam_selesai", "aktif", "reply_affiliate", "token", "ikut_tren",
+                 "konten", "tema_cerita"]
 
 
 def list_accounts(with_token=False):
@@ -224,6 +229,18 @@ def posted_titles_since(seconds):
     """Judul berita yang sudah terposting (huruf kecil) — mencegah berita sama dengan link berbeda."""
     since = int(time.time()) - seconds
     return {(r["judul"] or "").lower() for r in q("SELECT judul FROM posts WHERE created_at > ? AND status='ok'", (since,))}
+
+
+def recent_cerita(account_id, n=15):
+    """Pembuka cerita terakhir akun ini (supaya AI tidak mengulang ide yang sama)."""
+    return [r["judul"] for r in q("SELECT judul FROM posts WHERE account_id=? AND berita_url LIKE 'cerita:%' AND status='ok' "
+                                  "ORDER BY id DESC LIMIT ?", (account_id, n))]
+
+
+def last_post_kind(account_id):
+    r = q("SELECT berita_url FROM posts WHERE account_id=? AND status='ok' AND berita_url NOT LIKE 'threads:%' "
+          "ORDER BY id DESC LIMIT 1", (account_id,), one=True)
+    return "cerita" if r and (r["berita_url"] or "").startswith("cerita:") else "berita"
 
 
 def count_tren_today(account_id):

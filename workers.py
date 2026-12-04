@@ -582,7 +582,7 @@ def konteks_laporan():
     L.append(f"AKUN THREADS ({len(akun)}):")
     for a in akun:
         L.append(f"- {a['nama']} (@{a['username']}): {'aktif' if a['aktif'] else 'MATI'}, topik '{a['keyword'] or 'umum'}', "
-                 f"tiap {a['interval_menit']} menit, jam {a['jam_mulai']}-{a['jam_selesai']}, "
+                 f"konten {a.get('konten') or 'berita'}{(' (' + a['tema_cerita'] + ')') if a.get('tema_cerita') else ''}, tiap {a['interval_menit']} menit, jam {a['jam_mulai']}-{a['jam_selesai']}, "
                  f"{db.count_posts_today(a['id'])} post 24 jam, posting berikutnya {_fmt(a['next_post_at'])}, "
                  f"komentar affiliate {'ON' if a['reply_affiliate'] else 'OFF'}, ikut tren {'ON' if a.get('ikut_tren', 1) else 'OFF'} "
                  f"({db.count_tren_today(a['id'])} tren 24 jam), umur token {int((now - a['token_updated_at']) / 86400)} hari")
